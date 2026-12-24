@@ -347,6 +347,10 @@ function onEvent(ev: Ev): void {
       say("dadu", "daduTired");
       if (playing && sim.dadu.target === 0) (hud.popup(pick("pSafe"), "good"), snd("safe"));
       break;
+    case "edge":
+      say("dadu", "daduEdge");
+      if (mine(ev.kid)) (hud.popup(pick("pLost"), "good"), snd("safe"));
+      break;
     case "lostHim":
       say("dadu", "daduLost");
       if (mine(ev.kid)) (hud.popup(pick("pLost"), "good"), snd("safe"));

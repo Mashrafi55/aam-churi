@@ -1,5 +1,5 @@
 import { resolveCircleVsBoxes, rng, type Vec2 } from "@aam/engine";
-import { Walker } from "./nav";
+import { Walker, reachable } from "./nav";
 import { DADU, DOG, DT, GULTI, HEAT, ITEMS, KID, PUSH, RUN_SECONDS, SHAKE, TICKS } from "./tuning";
 import { BOXES, CIRCLES, GOLDEN, LAYOUT, MANGO_TYPES, N_TYPES, canSee, inOrchard, pondPush } from "./world";
 
@@ -112,7 +112,7 @@ export interface Stone {
   potka: boolean; // a firecracker, not a stone
 }
 
-export type DaduState = "sleep" | "wake" | "patrol" | "look" | "chase" | "search" | "scold" | "pant" | "return" | "ouch" | "slip";
+export type DaduState = "sleep" | "wake" | "patrol" | "look" | "chase" | "search" | "shout" | "scold" | "pant" | "return" | "ouch" | "slip";
 export interface Dadu extends Vec2 {
   px: number;
   py: number;
@@ -125,6 +125,8 @@ export interface Dadu extends Vec2 {
   lostT: number;
   wp: number; // next patrol point
   sandalT: number;
+  lookT: number; // ticks spent sweeping his eyes left and right
+  lookDir: number; // the way he faced when the sweep began
 }
 export interface Dog extends Vec2 {
   px: number;
@@ -161,6 +163,7 @@ export type Ev =
   | { k: "caught"; kid: number; lost: number }
   | { k: "tired" }
   | { k: "lostHim"; kid: number }
+  | { k: "edge"; kid: number } // the kid got off dadu's land: he stops at the edge and shouts
   | { k: "sleep" }
   | { k: "sandal" }
   | { k: "sandalHit"; kid: number }
@@ -205,6 +208,7 @@ export class Simulation {
   private goldenAt = 50 * TICKS;
   private calm = 0; // ticks since anything last annoyed dadu
   private roofT = -9999;
+  private bed = reachable({ x: LAYOUT.chouki.x, y: LAYOUT.chouki.y + 44 }); // where dadu stands to get into bed
 
   constructor(seed = 1, names = ["তুই", "রনি", "জুয়েল", "বল্টু"], playerStats: Stats = BASE_STATS, playerItems: Items = NO_ITEMS) {
     this.rand = rng(seed);
@@ -224,7 +228,7 @@ export class Simulation {
       return { x: t.x, y: t.y, type: t.type, look: t.look, fruit: max, max, regrow: 0, wobble: 99, golden: false, outside };
     });
     const c = LAYOUT.chouki;
-    this.dadu = { x: c.x, y: c.y, px: c.x, py: c.y, dir: Math.PI / 2, state: "sleep", t: 0, target: -1, seen: { x: c.x, y: c.y }, chaseT: 0, lostT: 0, wp: 0, sandalT: 0 };
+    this.dadu = { x: c.x, y: c.y, px: c.x, py: c.y, dir: Math.PI / 2, state: "sleep", t: 0, target: -1, seen: { x: c.x, y: c.y }, chaseT: 0, lostT: 0, wp: 0, sandalT: 0, lookT: 0, lookDir: 0 };
     const d = LAYOUT.dog;
     this.dog = { x: d.x, y: d.y, px: d.x, py: d.y, dir: 0.8, state: "sleep", t: 0, target: -1, rest: 0 };
     // patrol round: a point in front of every orchard tree, in order around the middle of the orchard
@@ -232,7 +236,7 @@ export class Simulation {
     const mid = { x: o.x + o.w / 2, y: o.y + o.h * 0.6 };
     this.patrol = this.trees
       .filter((t) => !t.outside)
-      .map((t) => ({ x: t.x + (t.x < mid.x ? 55 : -55), y: t.y + 60 }))
+      .map((t) => reachable({ x: t.x + (t.x < mid.x ? 55 : -55), y: t.y + 60 }))
       .sort((a, b) => Math.atan2(a.y - mid.y, a.x - mid.x) - Math.atan2(b.y - mid.y, b.x - mid.x));
   }
 
@@ -610,11 +614,7 @@ export class Simulation {
         else if ((idle && (fresh || s.potka)) || (s.potka && d.state === "chase")) {
           // he drops whatever he was doing and goes to look at his roof
           fooled = true;
-          d.state = "look";
-          d.t = 0;
-          d.lostT = 0;
-          d.target = -1;
-          d.seen = { x: s.tx, y: LAYOUT.house.y + LAYOUT.house.h + 46 };
+          this.toLook({ x: s.tx, y: LAYOUT.house.y + LAYOUT.house.h + 46 });
         } else if (!s.potka) this.anger(HEAT.roofAgain * share);
         this.roofT = this.tick;
         this.events.push({ k: "roof", kid: k.id, fooled, potka: s.potka });
@@ -691,11 +691,7 @@ export class Simulation {
     this.calm = 0;
     if (this.level > before && before > 0) this.events.push({ k: "level", level: this.level, up: true });
     const d = this.dadu;
-    if (where && d.state === "patrol" && Math.hypot(where.x - d.x, where.y - d.y) < 420) {
-      d.state = "look";
-      d.t = 0;
-      d.seen = { x: where.x, y: where.y + 50 };
-    }
+    if (where && d.state === "patrol" && Math.hypot(where.x - d.x, where.y - d.y) < 420) this.toLook({ x: where.x, y: where.y + 50 });
   }
 
   private stepHeat(): void {
@@ -742,6 +738,7 @@ export class Simulation {
       this.anger(HEAT.seen);
       this.events.push({ k: "spot", kid: k.id });
       d.sandalT = 0;
+      this.daduWalk.reset();
     }
     d.state = "chase";
     d.t = 0;
@@ -750,18 +747,48 @@ export class Simulation {
     d.seen = { x: k.x, y: k.y };
   }
 
+  /**
+   * One step along the route to `goal`. Never steps past the point it is heading for (that used to make
+   * dadu run on the spot). Returns how far the reachable end of the route still is.
+   */
   private walk(a: Dadu | Dog, w: Walker, goal: Vec2, speed: number): number {
-    const dir = w.dir(a, goal);
-    a.x += dir.x * speed * DT;
-    a.y += dir.y * speed * DT;
-    if (dir.x || dir.y) a.dir = Math.atan2(dir.y, dir.x);
-    return Math.hypot(goal.x - a.x, goal.y - a.y);
+    const to = w.next(a, goal);
+    const dx = to.x - a.x;
+    const dy = to.y - a.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0.01) {
+      const step = Math.min(speed * DT, dist);
+      a.x += (dx / dist) * step;
+      a.y += (dy / dist) * step;
+      this.face(a, Math.atan2(dy, dx));
+    }
+    return Math.hypot(w.end.x - a.x, w.end.y - a.y);
+  }
+
+  /** Turn towards an angle, but only so fast: his eyes sweep round instead of snapping. */
+  private face(a: Dadu | Dog, want: number): void {
+    const d = angleDiff(want, a.dir);
+    a.dir = angleDiff(a.dir + Math.max(-DADU.turnPerTick, Math.min(DADU.turnPerTick, d)), 0);
+  }
+
+  /** Stop and look around, here or after walking to `at`. */
+  private toLook(at?: Vec2): void {
+    const d = this.dadu;
+    d.state = "look";
+    d.t = 0;
+    d.lookT = 0;
+    d.lostT = 0;
+    d.target = -1;
+    d.seen = at ? reachable(at) : { x: d.x, y: d.y };
+    this.daduWalk.reset();
   }
 
   private toPatrol(): void {
     const d = this.dadu;
     d.state = "patrol";
     d.t = 0;
+    d.target = -1;
+    this.daduWalk.reset();
     // carry on from the nearest point of his round
     let best = 0;
     this.patrol.forEach((p, i) => {
@@ -776,7 +803,7 @@ export class Simulation {
     d.py = d.y;
     d.t++;
     const lv = Math.max(1, this.level);
-    const bed = { x: LAYOUT.chouki.x, y: LAYOUT.chouki.y + 44 };
+    const bed = this.bed;
     switch (d.state) {
       case "sleep": {
         // running right next to the bed is a bad idea
@@ -810,11 +837,9 @@ export class Simulation {
           break;
         }
         const p = this.patrol[d.wp];
-        if (this.walk(d, this.daduWalk, p, DADU.patrolSpeed[lv]) < 26) {
+        if (this.walk(d, this.daduWalk, p, DADU.patrolSpeed[lv]) < 26 || this.daduWalk.stuck) {
           d.wp = (d.wp + 1) % this.patrol.length;
-          d.state = "look"; // stop and look around at every tree
-          d.t = 0;
-          d.seen = { x: d.x, y: d.y };
+          this.toLook(); // stop and look around at every tree
         }
         break;
       }
@@ -824,30 +849,19 @@ export class Simulation {
           this.startChase(k);
           break;
         }
-        const far = Math.hypot(d.seen.x - d.x, d.seen.y - d.y);
-        if (far > 30 && d.t < 6 * TICKS) {
-          this.walk(d, this.daduWalk, d.seen, DADU.patrolSpeed[lv] * 1.25);
-          d.lostT = 0;
-        } else {
-          // sweep his eyes left and right
-          if (d.lostT === 0) d.sandalT = d.dir; // remember where he was facing (re-using a spare field)
-          d.lostT++;
-          d.dir = d.sandalT + Math.sin(d.lostT * 0.06) * 1.15;
-          if (d.lostT > (far > 30 ? 60 : 105)) {
-            d.lostT = 0;
-            d.sandalT = 0;
-            this.toPatrol();
-          }
-        }
+        // first walk to where the noise came from (if anywhere), then sweep his eyes left and right
+        const far = d.lookT === 0 && d.t < 6 * TICKS && !this.daduWalk.stuck && Math.hypot(d.seen.x - d.x, d.seen.y - d.y) > 30;
+        if (far && this.walk(d, this.daduWalk, d.seen, DADU.patrolSpeed[lv] * 1.25) > 24) break;
+        if (d.lookT === 0) d.lookDir = d.dir;
+        d.lookT++;
+        d.dir = d.lookDir + Math.sin(d.lookT * 0.06) * 1.15;
+        if (d.lookT > (d.t > 110 ? 60 : 105)) this.toPatrol();
         break;
       }
       case "slip": {
         if (d.t >= ITEMS.slipSeconds * TICKS) {
           d.chaseT = 0;
-          d.state = "look";
-          d.t = 0;
-          d.lostT = 0;
-          d.seen = { x: d.x, y: d.y };
+          this.toLook();
         }
         break;
       }
@@ -855,25 +869,46 @@ export class Simulation {
         if (d.t >= 40) {
           const k = this.kids[d.target];
           if (k && this.visible(d, k, 520)) this.startChase(k);
-          else (d.state = "look"), (d.t = 0), (d.lostT = 0);
+          else this.toLook();
         }
         break;
       }
       case "chase": {
         d.chaseT++;
         const k = this.kids[d.target];
-        const sees = k && this.visible(d, k, 560) && inOrchard(k, 270);
+        const inView = !!k && this.visible(d, k, 560);
+        const sees = inView && inOrchard(k, DADU.leash);
         if (sees) {
           d.lostT = 0;
           d.seen = { x: k.x, y: k.y };
         } else d.lostT++;
-        if (!k || k.caught > 0 || d.lostT > DADU.lostSeconds * TICKS) {
-          if (k) this.events.push({ k: "lostHim", kid: k.id });
+        if (!k || k.caught > 0) {
           d.state = "search";
           d.t = 0;
           break;
         }
-        if (this.walk(d, this.daduWalk, sees ? k : d.seen, DADU.chaseSpeed[lv]) < DADU.catchRange && sees) {
+        if (inView && !sees) {
+          // the kid is off his land: he runs to the edge, stops there and shouts after them
+          const o = LAYOUT.orchard;
+          const m = DADU.leash - 70;
+          const edge = { x: Math.max(o.x - m, Math.min(o.x + o.w + m, k.x)), y: Math.max(o.y - m, Math.min(o.y + o.h + m, k.y)) };
+          if (this.walk(d, this.daduWalk, edge, DADU.chaseSpeed[lv]) < 14 || d.lostT > 1.5 * TICKS || this.daduWalk.stuck) {
+            d.state = "shout";
+            d.t = 0;
+            this.events.push({ k: "edge", kid: k.id });
+          }
+          break;
+        }
+        // lost sight: run to where he last saw the kid, then stop and look around (no running on the spot)
+        if (!sees) {
+          if (this.walk(d, this.daduWalk, d.seen, DADU.chaseSpeed[lv]) < 22 || d.lostT > DADU.lostSeconds * TICKS || this.daduWalk.stuck) {
+            this.events.push({ k: "lostHim", kid: k.id });
+            this.toLook();
+          }
+          break;
+        }
+        this.walk(d, this.daduWalk, k, DADU.chaseSpeed[lv]);
+        if (Math.hypot(k.x - d.x, k.y - d.y) < DADU.catchRange) {
           k.caught = DADU.caughtTicks;
           k.lost += k.carry.length;
           this.events.push({ k: "caught", kid: k.id, lost: k.carry.length });
@@ -883,8 +918,14 @@ export class Simulation {
           d.dir = Math.atan2(k.y - d.y, k.x - d.x);
           break;
         }
+        if (this.daduWalk.stuck) {
+          // he can see the kid but cannot get there
+          this.events.push({ k: "lostHim", kid: k.id });
+          this.toLook();
+          break;
+        }
         // at the top level he throws his sandal at whoever he is chasing
-        if (this.level >= 3 && sees && ++d.sandalT > DADU.sandalEverySeconds * TICKS) {
+        if (this.level >= 3 && ++d.sandalT > DADU.sandalEverySeconds * TICKS) {
           const dist = Math.hypot(k.x - d.x, k.y - d.y);
           if (dist > 110 && dist < 430) {
             d.sandalT = 0;
@@ -906,7 +947,17 @@ export class Simulation {
       case "search": {
         const k = this.spotted();
         if (k && d.t > 20) this.startChase(k);
-        else if (this.walk(d, this.daduWalk, d.seen, DADU.patrolSpeed[lv] * 1.2) < 24 || d.t > 5 * TICKS) (d.state = "look"), (d.t = 0), (d.lostT = 0), (d.seen = { x: d.x, y: d.y });
+        else if (this.walk(d, this.daduWalk, d.seen, DADU.patrolSpeed[lv] * 1.2) < 24 || d.t > 5 * TICKS || this.daduWalk.stuck) this.toLook();
+        break;
+      }
+      case "shout": {
+        // standing at the edge of his land, shaking his stick at the kid who got away
+        const k = this.kids[d.target];
+        if (k) this.face(d, Math.atan2(k.y - d.y, k.x - d.x));
+        if (d.t >= DADU.shoutTicks) {
+          d.chaseT = Math.max(0, d.chaseT - 3 * TICKS);
+          this.toPatrol();
+        }
         break;
       }
       case "scold": {
@@ -933,7 +984,7 @@ export class Simulation {
           this.toPatrol();
           break;
         }
-        if (this.walk(d, this.daduWalk, bed, DADU.patrolSpeed[1]) < 16) {
+        if (this.walk(d, this.daduWalk, bed, DADU.patrolSpeed[1]) < 16 || this.daduWalk.stuck) {
           d.state = "sleep";
           d.t = 0;
           d.x = LAYOUT.chouki.x;
@@ -984,6 +1035,7 @@ export class Simulation {
           const k = nearest(this.level >= 2 ? DOG.huntRange : 420);
           if (k) (g.state = "chase"), (g.target = k.id);
           else g.state = "return";
+          this.dogWalk.reset();
           g.t = 0;
         }
         break;
@@ -996,7 +1048,15 @@ export class Simulation {
           g.rest = 3 * TICKS;
           break;
         }
-        if (this.walk(g, this.dogWalk, k, DOG.speed) < DOG.biteRange) {
+        this.walk(g, this.dogWalk, k, DOG.speed);
+        if (this.dogWalk.stuck) {
+          g.state = "return";
+          g.t = 0;
+          g.rest = 3 * TICKS;
+          this.dogWalk.reset();
+          break;
+        }
+        if (Math.hypot(k.x - g.x, k.y - g.y) < DOG.biteRange) {
           this.knock(k, g.x, g.y, 40, 200);
           this.spill(k, 2);
           this.events.push({ k: "bite", kid: k.id });
@@ -1007,7 +1067,7 @@ export class Simulation {
         break;
       }
       case "return": {
-        if (this.walk(g, this.dogWalk, spot, DOG.speed * 0.6) < 14) {
+        if (this.walk(g, this.dogWalk, spot, DOG.speed * 0.6) < 14 || this.dogWalk.stuck) {
           g.state = "sleep";
           g.rest = Math.max(g.rest, 2 * TICKS);
           g.dir = 0.8;

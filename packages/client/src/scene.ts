@@ -686,7 +686,7 @@ export class Scene {
     a.level = sim.level;
     a.stateT = d.t / TICKS;
     a.throwT = Math.max(0, a.throwT - dt * 3);
-    const moves: Record<string, DaduMove> = { sleep: "sleep", wake: "wake", patrol: "walk", return: "walk", search: "walk", look: "look", chase: "chase", scold: "scold", pant: "pant", ouch: "ouch", slip: "slip" };
+    const moves: Record<string, DaduMove> = { sleep: "sleep", wake: "wake", patrol: "walk", return: "walk", search: "walk", look: "look", chase: "chase", shout: "shout", scold: "scold", pant: "pant", ouch: "ouch", slip: "slip" };
     a.move = moves[d.state];
     const root = this.dadu.root;
     if (d.state === "sleep") {

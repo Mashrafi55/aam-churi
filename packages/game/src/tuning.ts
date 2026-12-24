@@ -87,6 +87,9 @@ export const DADU = {
   sandalEverySeconds: 3.5, // level 3 only
   sandalSpeed: 10.5, // px per tick
   sandalRadius: 32,
+  leash: 270, // px outside the orchard: past this a kid is off his land and he gives up at the edge
+  shoutTicks: 75, // how long he stands at the edge shaking his stick
+  turnPerTick: 0.2, // radians: how fast he (and the dog) can turn their head
 };
 
 export const DOG = {

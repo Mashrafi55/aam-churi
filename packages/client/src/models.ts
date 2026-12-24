@@ -469,7 +469,7 @@ export function buildDadu(): Rig {
   return r;
 }
 
-export type DaduMove = "sleep" | "wake" | "walk" | "look" | "chase" | "scold" | "pant" | "ouch" | "slip";
+export type DaduMove = "sleep" | "wake" | "walk" | "look" | "chase" | "shout" | "scold" | "pant" | "ouch" | "slip";
 export interface DaduAnim {
   t: number;
   phase: number;
@@ -568,6 +568,22 @@ export function poseDadu(r: Rig, a: DaduAnim, dt: number): void {
       p.hdX = 0.32;
       p.lean = 0.1;
       p.y = Math.abs(Math.sin(a.t * 9)) * 0.02;
+      break;
+    }
+    case "shout": {
+      // stopped at the edge of his land: stick shaking high, other fist pumping, leaning into the shout
+      const sh = Math.sin(a.t * 14);
+      p.aRx = 2.9 + sh * 0.28;
+      p.aRz = 0.3;
+      p.eR = 0.3;
+      p.aLx = 1.5 + Math.sin(a.t * 14 + 1.6) * 0.3;
+      p.eL = 1.5;
+      p.lean = 0.2;
+      p.hdX = -0.2;
+      p.lLx = 0.18;
+      p.lRx = -0.18;
+      p.y = Math.abs(sh) * 0.03;
+      face = "rage";
       break;
     }
     case "pant": {

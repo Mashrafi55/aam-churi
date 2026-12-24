@@ -125,20 +125,69 @@ export function findPath(a: Vec2, b: Vec2): Vec2[] {
   return pts;
 }
 
-/** Remembers a route and tells a walker which way to step. Re-plans now and then (the goal may move). */
+/** The point itself if a walker can stand there, otherwise the middle of the nearest free cell. */
+export function reachable(p: Vec2): Vec2 {
+  if (!isBlocked(cellOf(p.x, NW), cellOf(p.y, NH))) return { x: p.x, y: p.y };
+  const c = freeCell(p);
+  return { x: ((c % NW) + 0.5) * CELL, y: (Math.floor(c / NW) + 0.5) * CELL };
+}
+
+const LAST_STEP = 50; // a goal this close to the end of the route is walked to directly (it may hug a wall)
+
+/** Remembers a route and tells a walker where to step next. Re-plans now and then (the goal may move). */
 export class Walker {
   private path: Vec2[] = [];
   private age = 999;
   private goal: Vec2 = { x: 0, y: 0 };
+  private live = false; // the last point of the route is the goal itself, so it follows the goal as it moves
+  private anchor: Vec2 = { x: -999, y: -999 };
+  private still = 0;
+  /** Where the route really ends: the goal, or the nearest spot to it that can be reached. */
+  end: Vec2 = { x: 0, y: 0 };
 
-  /** Unit direction to walk from `pos` towards `goal`. */
+  /** True when the walker has been asked to walk for about two seconds and has gone nowhere. */
+  get stuck(): boolean {
+    return this.still >= 110;
+  }
+
+  /** Forget the route (call when the walker starts something new). */
+  reset(): void {
+    this.age = 999;
+    this.still = 0;
+    this.anchor = { x: -999, y: -999 };
+  }
+
+  /** Unit direction to walk from `pos` towards `goal` (for the kids, who are moved by their own input). */
   dir(pos: Vec2, goal: Vec2, replanEvery = 30): Vec2 {
+    const t = this.next(pos, goal, replanEvery);
+    const dx = t.x - pos.x;
+    const dy = t.y - pos.y;
+    const d = Math.hypot(dx, dy);
+    return d > 1e-6 ? { x: dx / d, y: dy / d } : { x: 0, y: 0 };
+  }
+
+  /** The point to walk towards from `pos` to get to `goal`. */
+  next(pos: Vec2, goal: Vec2, replanEvery = 30): Vec2 {
+    // watchdog: no progress for a while means plan again; the caller checks `stuck` and gives up after that
+    if (Math.hypot(pos.x - this.anchor.x, pos.y - this.anchor.y) > 8) {
+      this.anchor = { x: pos.x, y: pos.y };
+      this.still = 0;
+    } else if (++this.still === 45) this.age = 999;
+
     const moved = Math.hypot(goal.x - this.goal.x, goal.y - this.goal.y);
     if (++this.age >= replanEvery || moved > 60 || !this.path.length) {
       this.path = findPath(pos, goal);
+      if (!this.path.length) this.path = [reachable(goal)]; // already standing in the nearest free cell to it
       this.goal = { x: goal.x, y: goal.y };
       this.age = 0;
+      const last = this.path[this.path.length - 1];
+      this.live = last.x === goal.x && last.y === goal.y;
+      if (!this.live && Math.hypot(goal.x - last.x, goal.y - last.y) < LAST_STEP) {
+        this.path.push({ x: goal.x, y: goal.y });
+        this.live = true;
+      }
     }
+    if (this.live) this.path[this.path.length - 1] = { x: goal.x, y: goal.y };
     // skip ahead to the furthest point we can walk to in a straight line
     let k = 0;
     for (let i = Math.min(this.path.length - 1, 7); i > 0; i--) {
@@ -149,10 +198,7 @@ export class Walker {
     }
     if (k) this.path.splice(0, k);
     while (this.path.length > 1 && Math.hypot(this.path[0].x - pos.x, this.path[0].y - pos.y) < 14) this.path.shift();
-    const t = this.path[0] ?? goal;
-    const dx = t.x - pos.x;
-    const dy = t.y - pos.y;
-    const d = Math.hypot(dx, dy);
-    return d > 1e-6 ? { x: dx / d, y: dy / d } : { x: 0, y: 0 };
+    this.end = this.path[this.path.length - 1];
+    return this.path[0];
   }
 }

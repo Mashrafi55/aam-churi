@@ -217,6 +217,8 @@ describe("aam churi rules", () => {
     sim.dadu.state = "chase";
     sim.dadu.target = 0;
     sim.kids[0].safe = 600; // keep the test about the roof, not about being caught
+    // he cannot see a safe kid, so give him a far-off "last seen" spot to keep running to while the stone flies
+    sim.dadu.seen = { x: sim.dadu.x + (sim.dadu.x > LAYOUT.w / 2 ? -800 : 800), y: sim.dadu.y };
     sim.step(only({ shot: { kind: "roof", id: 0 } }));
     let roof: boolean[] = [];
     for (let i = 0; i < 70; i++) {
