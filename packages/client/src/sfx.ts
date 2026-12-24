@@ -12,6 +12,7 @@ export class Sfx {
   private tracks = new Map<string, AudioBuffer>();
   private playing: { name: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private wanted: string | null = null;
+  private duckUntil = 0;
   on = localStorage.getItem("aam.sound") !== "0";
 
   /** Browsers only allow sound after a tap, so call this from a tap handler. */
@@ -45,6 +46,35 @@ export class Sfx {
         })
         .catch(() => undefined);
     }
+  }
+
+  /** Turn a sound file into something playable (for voices). Null until the first tap has unlocked sound. */
+  decode(data: ArrayBuffer): Promise<AudioBuffer> | null {
+    return this.ctx ? this.ctx.decodeAudioData(data) : null;
+  }
+
+  /** Play a voice clip. The music dips while somebody talks. Returns a function that cuts the voice off. */
+  voice(buf: AudioBuffer, vol: number, rate = 1): () => void {
+    if (!this.ctx || !this.on) return () => undefined;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = Math.min(1.6, vol * 1.5);
+    src.connect(g).connect(this.master);
+    src.start();
+    const end = now + buf.duration / rate;
+    if (end > this.duckUntil) {
+      this.duckUntil = end;
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.setTargetAtTime(0.2, now, 0.05);
+      this.musicGain.gain.setTargetAtTime(0.5, end, 0.25);
+    }
+    return () => {
+      g.gain.setTargetAtTime(0, this.ctx!.currentTime, 0.03);
+      src.stop(this.ctx!.currentTime + 0.12);
+    };
   }
 
   setOn(v: boolean): void {

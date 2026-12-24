@@ -17,10 +17,10 @@ const LINES = {
     spicy: ["ওই হারামজাদা! দাঁড়া!", "দাঁড়া বদমাইশ!", "শয়তানের বাচ্চা, আজকে তোর একদিন কি আমার একদিন!", "তোর বাপরে কইয়া দিমু!", "বান্দরের দল!", "ঠ্যাং ভাইঙ্গা দিমু!", "চোরের বাচ্চা চোর!", "ধর ধর ধর!"],
     clean: ["ওই! দাঁড়া!", "দাঁড়া দুষ্টু পোলা!", "আজকে তোর একদিন কি আমার একদিন!", "তোর বাপরে কইয়া দিমু!", "বান্দরের দল!", "ধর ধর ধর!"],
   },
-  daduCaught: { spicy: ["কান ধর!", "কান ধইরা উঠবস কর!", "আর করবি? বল, আর করবি?", "আম খাওয়ার শখ মিটাইতাছি!"] },
-  kidCaught: { spicy: ["আর করমু না দাদু!", "মাফ কইরা দেন দাদু!", "আমি না দাদু, ওরা করছে!", "ও মাগো!"] },
+  daduCaught: { spicy: ["কান ধর!", "কান ধইরা উঠবস কর!", "আর করবি? বল, আর করবি?", "আম খাওয়ার শখ মিটাইতাছি!", "মাইরের উপর ওষুধ নাই!", "আমার লগে ফাইজলামি করস?"] },
+  kidCaught: { spicy: ["আর করমু না দাদু!", "মাফ কইরা দেন দাদু!", "আমি না দাদু, ওরা করছে!", "ও মাগো!", "কেউ আমারে মাইরালা!"] },
   daduTired: { spicy: ["উফ্... হাঁপায়া গেলাম...", "বুড়া হইয়া গেছি রে...", "কালকে দেইখা নিমু!"] },
-  daduSpot: { spicy: ["ওই! ওই যে!", "দেখছি তোরে!", "পাইছি! দাঁড়া!"] },
+  daduSpot: { spicy: ["ওই! ওই যে!", "দেখছি তোরে!", "পাইছি! দাঁড়া!", "আহো ভাতিজা, আহো!", "খেলা হবে!"] },
   daduEdge: {
     spicy: ["আর আইলে ঠ্যাং ভাইঙ্গা দিমু!", "পলাইলি? কালকে দেইখা নিমু!", "তোর বাপের কাছে যামু আজকেই!", "হারামজাদা! আবার আইস, দেখামু মজা!", "আমার বাগানের ধারেকাছে আইবি না!"],
     clean: ["আর আইলে খবর আছে!", "পলাইলি? কালকে দেইখা নিমু!", "তোর বাপের কাছে যামু আজকেই!", "আবার আইস, দেখামু মজা!", "আমার বাগানের ধারেকাছে আইবি না!"],
@@ -36,12 +36,12 @@ const LINES = {
   push: { spicy: ["সর শালা!", "ভাগ এইখান থিকা!", "এই গাছ আমার!"], clean: ["সর!", "ভাগ এইখান থিকা!", "এই গাছ আমার!"] },
   slipped: { spicy: ["ও মা গো! আছাড়!", "খোসা ফেলছে কেডা রে?!"] },
   zap: { spicy: ["খা ঢিল!", "নে শালা!", "তোর আম আমার!"], clean: ["খা ঢিল!", "এই নে!", "তোর আম আমার!"] },
-  zapped: { spicy: ["ও মা গো!", "ওই! আমার আম!", "কেডা মারল রে?!", "দাঁড়া, দেইখা নিমু!"] },
+  zapped: { spicy: ["ও মা গো!", "ওই! আমার আম!", "কেডা মারল রে?!", "দাঁড়া, দেইখা নিমু!", "কী একটা অবস্থা!"] },
   goose: { spicy: ["প্যাঁক! প্যাঁক!"] },
   pecked: { spicy: ["ও মা! হাঁস!", "ঠোকর দিল রে!"] },
   thief: { spicy: ["তোর আম আমার!", "হে হে হে!", "ধন্যবাদ মামা!", "চুরির উপর বাটপারি!"] },
-  run: { spicy: ["মামা পালা!", "খাইছে রে! দাদু উঠছে!", "ভাগ ভাগ ভাগ!", "দৌড় দে!"] },
-  brag: { spicy: ["জোস!", "সেই!", "আজকে আম পার্টি!", "প্যারা নাই!"] },
+  run: { spicy: ["মামা পালা!", "খাইছে রে! দাদু উঠছে!", "ভাগ ভাগ ভাগ!", "দৌড় দে!", "মুরুব্বি! মুরুব্বি! উঁহু হু হু!"] },
+  brag: { spicy: ["জোস!", "সেই!", "আজকে আম পার্টি!", "প্যারা নাই!", "এই মনে করেন ভাল্লাগে, খুশিতে, ঠ্যালায়!", "প্যারা নাই, চিল!"] },
   bitten: { spicy: ["ও মাগো! কুত্তা!", "আমার প্যান্ট!", "ছাড় ছাড়!"] },
   bark: { spicy: ["ঘেউ ঘেউ!", "ঘেউ!"] },
   // big words in the middle of the screen (things that happen to you)
@@ -96,9 +96,69 @@ export type LineKey = keyof typeof LINES;
 const last = new Map<string, string>();
 export const spice = { on: localStorage.getItem("aam.spicy") !== "0" };
 
+/**
+ * The lines that are said out loud (the rest are big words on the screen), with who says them and when.
+ * The recording page lists exactly these.
+ */
+export const SPOKEN: { key: LineKey; who: "dadu" | "kid"; when: [string, string] }[] = [
+  { key: "daduWake", who: "dadu", when: ["দাদু জাগলে", "Dadu wakes up"] },
+  { key: "daduSpot", who: "dadu", when: ["দাদু কাউরে দেখলে", "Dadu spots a kid"] },
+  { key: "daduChase", who: "dadu", when: ["দাদু তাড়া করলে", "Dadu is chasing"] },
+  { key: "daduCaught", who: "dadu", when: ["দাদু ধরলে", "Dadu catches a kid"] },
+  { key: "daduEdge", who: "dadu", when: ["চোর বাগান ছাইড়া পলাইলে", "The kid gets off his land"] },
+  { key: "daduLost", who: "dadu", when: ["দাদু হারায়া ফেললে", "Dadu loses the kid"] },
+  { key: "daduTired", who: "dadu", when: ["দাদু হাঁপাইলে", "Dadu is out of breath"] },
+  { key: "daduLevel2", who: "dadu", when: ["দাদু খেপলে", "Dadu gets angry"] },
+  { key: "daduLevel3", who: "dadu", when: ["দাদু আগুন হইলে", "Dadu is furious"] },
+  { key: "daduOuch", who: "dadu", when: ["দাদুর গায়ে ঢিল লাগলে", "A stone hits dadu"] },
+  { key: "daduRoof", who: "dadu", when: ["চালে ঢিল পড়লে", "A stone lands on the roof"] },
+  { key: "daduPotka", who: "dadu", when: ["চালে পটকা ফুটলে", "A firecracker goes off on the roof"] },
+  { key: "daduSlip", who: "dadu", when: ["দাদু আছাড় খাইলে", "Dadu slips"] },
+  { key: "kidCaught", who: "kid", when: ["ধরা খাইলে", "A kid is caught"] },
+  { key: "run", who: "kid", when: ["দাদু জাগলে পোলাপান", "Kids when dadu wakes"] },
+  { key: "brag", who: "kid", when: ["আম ঘরে তুললে", "A kid brings mangoes home"] },
+  { key: "thief", who: "kid", when: ["অন্যের ঝুড়ি থিকা চুরি করলে", "Stealing from a basket"] },
+  { key: "push", who: "kid", when: ["ধাক্কা দিলে", "Shoving somebody"] },
+  { key: "zap", who: "kid", when: ["ঢিল মারলে", "Hitting somebody with a stone"] },
+  { key: "zapped", who: "kid", when: ["মাইর খাইলে", "Getting hit"] },
+  { key: "pecked", who: "kid", when: ["হাঁসে ঠোকরাইলে", "Pecked by the goose"] },
+  { key: "bitten", who: "kid", when: ["কুত্তায় ধরলে", "Bitten by the dog"] },
+  { key: "slipped", who: "kid", when: ["খোসায় আছাড় খাইলে", "Slipping on a peel"] },
+];
+
+/** A short fixed name for a line, made from its text: the sound file for it is called this. */
+export function voiceId(text: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of new TextEncoder().encode(text.trim())) h = Math.imul(h ^ ch, 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/** Lines you added yourself on the recording page (kept in this browser), plus any that came with a voice pack. */
+const extra: Partial<Record<LineKey, string[]>> = {};
+export function addLines(more: Record<string, string[]>): void {
+  for (const [k, list] of Object.entries(more)) {
+    if (!(k in LINES) || !Array.isArray(list)) continue;
+    const key = k as LineKey;
+    extra[key] = [...new Set([...(extra[key] ?? []), ...list.filter((s) => typeof s === "string" && s.trim())])];
+  }
+}
+export const ownLines = (): Record<string, string[]> => {
+  try {
+    return JSON.parse(localStorage.getItem("aam.lines") ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+};
+addLines(ownLines());
+/** Every line of a group: built in (spicy and clean) and added. */
+export function linesOf(key: LineKey): string[] {
+  const g: Group = LINES[key];
+  return [...new Set([...g.spicy, ...(g.clean ?? []), ...(extra[key] ?? [])])];
+}
+
 export function pick(key: LineKey): string {
   const g: Group = LINES[key];
-  const list = spice.on ? g.spicy : (g.clean ?? g.spicy);
+  const list = [...(spice.on ? g.spicy : (g.clean ?? g.spicy)), ...(extra[key] ?? [])];
   let s = list[Math.floor(Math.random() * list.length)];
   if (list.length > 1) while (s === last.get(key)) s = list[Math.floor(Math.random() * list.length)];
   last.set(key, s);
@@ -120,6 +180,7 @@ const T = {
   how2: ["বাগানের আম নিলে দাদু খেপে: জাগে, টহল দেয়, শেষে চটি ছোড়ে। ছাইড়া দিলে আবার ঘুমায়।", "Orchard mangoes anger dadu: he wakes, patrols, then throws his sandal. Leave him and he sleeps again."],
   how3: ["ঝুড়িতে আনলেই টাকা। টাকা হইলে বামে হলুদ বোতাম আসে, টিপ দিলে শক্তি বাড়ে। ডানের 🎒 ব্যাগে গুলতি-ডাব-পটকা কিন। সব থাইকা যায়।", "Mangoes in your basket are money. When you can pay for an upgrade a yellow button pops up on the left: tap it. The 🎒 bag on the right sells the gulti, coconut water and firecrackers. Everything stays."],
   howTitle: ["কেমনে খেলে?", "How to play"],
+  voices: ["🎙 গলা", "🎙 Voices"],
   tabUps: ["উন্নতি", "Upgrades"],
   tabItems: ["পকেটের জিনিস", "Power-ups"],
   tabLooks: ["সাজ", "Outfits"],

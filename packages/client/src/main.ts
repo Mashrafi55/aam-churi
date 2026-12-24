@@ -7,6 +7,7 @@ import type { Outfit } from "./models";
 import { OUTFITS, POWERUPS, UPGRADES, loadSave, price, statsFor, storeSave, type UpKey } from "./save";
 import { Scene, type Target, type Who } from "./scene";
 import { Sfx, type SfxName } from "./sfx";
+import { Voice } from "./voice";
 import "./style.css";
 import { S } from "./view";
 
@@ -14,6 +15,7 @@ type Mode = "menu" | "play" | "paused" | "end";
 type ShopFrom = "menu" | "end" | "play";
 const RIVALS = ["রনি", "মুন্নি", "বল্টু"];
 const sfx = new Sfx();
+const voice = new Voice(sfx);
 const save = loadSave();
 const hud = new Hud(
   (key) => useItem(key),
@@ -86,6 +88,7 @@ function setMode(m: Mode): void {
   $("shop").classList.add("hidden");
   hud.show(m === "play" || m === "paused");
   controls.reset();
+  if (m !== "play") voice.hush();
 }
 
 function startRun(): void {
@@ -236,7 +239,12 @@ function syncPocket(): void {
 }
 
 function say(who: Who, key: LineKey, shout = false): void {
-  scene.say(who, pick(key), shout);
+  const line = pick(key);
+  scene.say(who, line, shout);
+  // out loud too, if there is a voice for this line (the menu's background game stays silent)
+  if (mode !== "play") return;
+  const p = who === "dadu" ? sim.dadu : who === "dog" ? sim.dog : sim.kids[who];
+  voice.say(who, line, who === 0 ? 1 : Math.max(who === "dadu" ? 0.35 : 0, scene.near(sim, p.x, p.y)));
 }
 
 function onEvent(ev: Ev): void {
@@ -548,6 +556,7 @@ async function boot(): Promise<void> {
   };
   $("openHow").onclick = () => info("how");
   $("openBook").onclick = () => info("book");
+  $("openVoice").onclick = () => (location.href = `${import.meta.env.BASE_URL}record.html`);
   $("closeInfo").onclick = () => {
     $("info").classList.add("hidden");
     $("menu").classList.remove("hidden");
@@ -631,7 +640,7 @@ async function boot(): Promise<void> {
     },
   );
   loop.start();
-  if (import.meta.env.DEV) Object.assign(window, { __aam: { get sim() { return sim; }, get mode() { return mode; }, get target() { return target; }, scene, controls, save, startRun, useItem, MANGO_TYPES } });
+  if (import.meta.env.DEV) Object.assign(window, { __aam: { get sim() { return sim; }, get mode() { return mode; }, get target() { return target; }, scene, controls, save, voice, startRun, useItem, MANGO_TYPES } });
   (window as unknown as { ready: boolean }).ready = true;
 }
 
