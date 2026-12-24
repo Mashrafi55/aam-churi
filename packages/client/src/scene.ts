@@ -1,4 +1,5 @@
-import { DADU, GULTI, KID, LAYOUT, MANGO_TYPES, GOLDEN, SHAKE, TICKS, roofPoint, ROOF_Z, type Ev, type Shot, type Simulation } from "@aam/game";
+import { DADU, GULTI, KID, LAYOUT, MANGO_TYPES, GOLDEN, SHAKE, TICKS, roofPoint, ROOF_Z, stashCount, stashValue, type Ev, type Shot, type Simulation } from "@aam/game";
+import { num } from "./lines.bn";
 import * as THREE from "three";
 import { MANGO_LOOK, STALK_LEN, mangoGeo, mangoHalf, peelGeo, stalkGeo } from "./mango";
 import { Rig, buildDadu, buildDog, buildGoose, buildKid, buildPotka, buildSandal, buildStone, poseDadu, poseDog, poseKid, type DaduMove, type DogRig, type KidAnim } from "./models";
@@ -26,8 +27,8 @@ export interface Names {
 }
 /** Mangoes are drawn a little bigger on the tree than on the ground, and smaller in the basket. */
 const HANG = 1.75;
-const HEAP = 0.6;
-const MANGO_CAP = 110;
+const HEAP = 1.2; // mangoes in a basket pile are drawn big, so the pile reads from the camera
+const MANGO_CAP = 260; // per kind: hanging + on the ground + four basket piles
 
 const angleDiff = (a: number, b: number): number => {
   let d = (a - b) % (Math.PI * 2);
@@ -88,6 +89,7 @@ export class Scene {
   private dog: DogRig = buildDog();
   private dogPhase = 0;
   private dogRot = 0;
+  private purses: HTMLElement[] = [];
   private goose = buildGoose();
   private gooseT = 0;
   private mangoes: THREE.InstancedMesh[] = []; // one batch per kind of mango
@@ -166,6 +168,11 @@ export class Scene {
       }
       this.kids.push({ rig, rot: 0, tag, anim: { t: i * 1.7, phase: 0, speed: 0, sprint: false, carry: 0, shaking: false, shove: 0, punch: 0, shoot: 0, pitch: 0.3, stun: false, caught: false, hidden: false, scared: false, cheer: 0 } });
     }
+    this.purses = KID_COLORS.map((c) => {
+      const el = this.el("tag purse");
+      el.style.setProperty("--c", c);
+      return el;
+    });
     this.scene.add(this.dadu.root, this.dog.root, this.goose);
     this.goose.visible = false;
     this.xray(this.kids[0].rig.root, KID_COLORS[0]);
@@ -865,12 +872,12 @@ export class Scene {
     if (this.landed.size > 400) this.landed.clear();
     // heaped in the baskets, best ones on top
     sim.kids.forEach((k, i) => {
+      // the pile fills from the bottom; the best kinds go in the highest places, where they show
       const heap = this.world.hideouts[i].heap;
-      let shown = 0;
-      for (let t = MANGO_TYPES.length - 1; t >= 0 && shown < heap.length; t--) {
-        for (let c = 0; c < k.stash[t] && shown < heap.length; c++) {
-          const p = heap[shown++];
-          this.putMango(t, p, q.setFromEuler(e.set(1.2 + shown, shown * 2.1, shown)), HEAP);
+      let slot = Math.min(stashCount(k), heap.length) - 1;
+      for (let t = MANGO_TYPES.length - 1; t >= 0 && slot >= 0; t--) {
+        for (let c = 0; c < k.stash[t] && slot >= 0; c++, slot--) {
+          this.putMango(t, heap[slot], q.setFromEuler(e.set(Math.PI / 2 + Math.sin(slot * 1.3) * 0.5, slot * 2.1, Math.cos(slot) * 0.4)), HEAP);
         }
       }
     });
@@ -908,6 +915,18 @@ export class Scene {
 
   private syncLabels(sim: Simulation, o: FrameOpts): void {
     const p = this.v;
+    // what each basket is worth, floating over it (so you can see who is worth robbing)
+    this.purses.forEach((el, i) => {
+      const worth = o.play ? stashValue(sim.kids[i]) : 0;
+      if (!worth) {
+        el.style.display = "none";
+        return;
+      }
+      const txt = `${num(worth)} ৳`;
+      if (el.textContent !== txt) el.textContent = txt;
+      const h = sim.kids[i].home;
+      this.place(el, p.set(h.x * S, 0.95 + Math.min(40, stashCount(sim.kids[i])) * 0.008, h.y * S));
+    });
     // names over the other kids
     this.kids.forEach((k, i) => {
       if (!k.tag) return;

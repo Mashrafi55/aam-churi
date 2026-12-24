@@ -532,7 +532,11 @@ export interface HideoutView {
 }
 function buildHideouts(): { group: THREE.Group; hideouts: HideoutView[] } {
   const group = new THREE.Group();
-  const basket = new THREE.LatheGeometry([new THREE.Vector2(0.01, 0.02), new THREE.Vector2(0.34, 0.02), new THREE.Vector2(0.5, 0.44), new THREE.Vector2(0.53, 0.47), new THREE.Vector2(0.47, 0.47), new THREE.Vector2(0.33, 0.1), new THREE.Vector2(0.01, 0.1)], 18);
+  // a wide shallow woven tray (a "dala"): the pile of mangoes sits up in plain sight, for you and for thieves
+  const V = (r: number, y: number): THREE.Vector2 => new THREE.Vector2(r, y);
+  const basket = new THREE.LatheGeometry([V(0.01, 0.0), V(0.47, 0.0), V(0.62, 0.15), V(0.655, 0.2), V(0.62, 0.235), V(0.57, 0.2), V(0.44, 0.07), V(0.01, 0.07)], 26);
+  // where the mangoes of the pile lie: [how many, ring radius, height], filled from the bottom up
+  const PILE: [number, number, number][] = [[1, 0, 0.15], [6, 0.2, 0.15], [12, 0.4, 0.15], [4, 0.13, 0.27], [9, 0.31, 0.27], [1, 0, 0.39], [6, 0.2, 0.39], [1, 0, 0.5]];
   const weave = canvasTex(64, 64, (x) => {
     x.fillStyle = "#c79a54";
     x.fillRect(0, 0, 64, 64);
@@ -541,7 +545,7 @@ function buildHideouts(): { group: THREE.Group; hideouts: HideoutView[] } {
     x.fillStyle = "rgba(255,240,200,0.25)";
     for (let j = 0; j < 8; j++) x.fillRect(0, j * 8, 64, 2);
   }, true);
-  weave.repeat.set(10, 3);
+  weave.repeat.set(16, 2);
   const r = rng(77);
   const hideouts = LAYOUT.hideouts.map((h, id) => {
     const g = new THREE.Group();
@@ -560,14 +564,12 @@ function buildHideouts(): { group: THREE.Group; hideouts: HideoutView[] } {
     g.add(b, pole, flag, ring);
     group.add(g);
     const heap: THREE.Vector3[] = [];
-    for (let i = 0; i < 16; i++) {
-      const layer = i < 7 ? 0 : i < 13 ? 1 : 2;
-      const n = [7, 6, 3][layer];
-      const k = i - [0, 7, 13][layer];
-      const a = (k / n) * 6.28 + layer;
-      const d = [0.27, 0.19, 0.08][layer] * (k === 0 && layer === 0 ? 0 : 1);
-      heap.push(new THREE.Vector3(h.x * S + Math.cos(a) * d + (r() - 0.5) * 0.03, 0.2 + layer * 0.1, h.y * S + Math.sin(a) * d));
-    }
+    PILE.forEach(([n, rad, y], ring) => {
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * 6.283 + ring * 0.9;
+        heap.push(new THREE.Vector3(h.x * S + Math.cos(a) * rad + (r() - 0.5) * 0.03, y + (r() - 0.5) * 0.02, h.y * S + Math.sin(a) * rad + (r() - 0.5) * 0.03));
+      }
+    });
     return { group: g, ring, flag, heap };
   });
   return { group, hideouts };
