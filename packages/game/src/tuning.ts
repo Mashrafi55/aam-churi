@@ -73,6 +73,19 @@ export const HEAT = {
 };
 
 /** Index = heat level (0 unused: he is asleep). */
+/**
+ * The guard at your basket, by level (0 = no guard). A thief who is still in the ring when the peck comes is
+ * stunned and everything they lifted on this visit goes back in the basket.
+ */
+export const GUARD = {
+  max: 4,
+  peckTicks: [0, 48, 30, 24, 10], // how long a thief can stand in the ring before the peck
+  liftSlow: [1, 1, 1, 1.4, 1.4], // lifting one mango takes this many times longer
+  stun: [0, 34, 42, 50, 64],
+  shove: [0, 170, 380, 400, 440], // knock-back speed: from level 2 it throws the thief right out of the ring
+  sealed: 4, // from this level nothing can be lifted at all
+};
+
 export const DADU = {
   patrolSpeed: [0, 125, 155, 180],
   chaseSpeed: [0, 205, 220, 236],

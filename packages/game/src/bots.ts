@@ -1,7 +1,7 @@
 import { rng, type Vec2 } from "@aam/engine";
 import { Walker } from "./nav";
 import { NO_INPUT, type Input, type Kid, type Simulation, stashCount, stashValue } from "./sim";
-import { SHAKE } from "./tuning";
+import { GUARD, SHAKE } from "./tuning";
 import { MANGO_TYPES } from "./world";
 
 /**
@@ -22,6 +22,7 @@ export class RivalBot {
   private grudge = 0; // ticks until it may shove another kid again
   private lastPos: Vec2 = { x: 0, y: 0 };
   private stuck = 0;
+  private nerve = 8; // on a raid: how many ticks before the guard's peck it runs (too few and it gets pecked)
 
   /** skill 0..1: higher = faster hands, greedier, quicker to decide */
   constructor(readonly id: number, seed: number, private skill = 0.5) {
@@ -38,12 +39,13 @@ export class RivalBot {
       let bestV = 5;
       for (const k of sim.kids) {
         if (k.id === me.id) continue;
-        const v = stashValue(k) * (0.6 + r() * 0.8) * (k.stats.goose ? 0.35 : 1);
+        const v = stashValue(k) * (0.6 + r() * 0.8) * [1, 0.5, 0.35, 0.2, 0.06][Math.min(4, k.stats.guard)]; // a guard puts them off
         if (v > bestV) (bestV = v), (best = k.id);
       }
       if (best >= 0) {
         this.victim = best;
         this.plan = "raid";
+        this.nerve = 3 + Math.floor(r() * (16 - this.skill * 6));
         return;
       }
     }
@@ -135,12 +137,16 @@ export class RivalBot {
       }
       case "raid": {
         const v = sim.kids[this.victim];
-        if (stashCount(v) === 0 || me.carry.length >= 4 || this.planT > 25 * 60) {
-          this.plan = me.carry.length ? "home" : "idle";
+        // a guarded basket: grab what there is time for and get out before the peck (clumsier kids cut it too fine)
+        const g = Math.min(GUARD.max, v.stats.guard);
+        const scared = g > 0 && me.gooseT >= GUARD.peckTicks[g] - this.nerve;
+        if (stashCount(v) === 0 || me.carry.length >= 4 || this.planT > 25 * 60 || scared) {
+          this.plan = me.carry.length || scared ? "home" : "idle";
           this.wait = 30;
           break;
         }
-        if (go({ x: v.home.x, y: v.home.y + 56 }) < 30) out.mx = out.my = 0;
+        // with a guard about they stay at the edge of the ring, ready to run
+        if (go({ x: v.home.x, y: v.home.y + (g > 0 ? 76 : 56) }) < (g > 0 ? 14 : 30)) out.mx = out.my = 0;
         break;
       }
       case "home": {

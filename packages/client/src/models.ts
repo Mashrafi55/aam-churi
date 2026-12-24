@@ -750,10 +750,14 @@ export function poseDog(d: DogRig, state: "sleep" | "bark" | "chase" | "return",
 }
 
 // ====================================================================== goose
-export function buildGoose(): THREE.Group {
+/**
+ * The guard at the basket. look 0 = a plain white goose, 1 = an angry one (red neck-cloth, frowning),
+ * 2 = the big swan king with a crown.
+ */
+export function buildGoose(look = 0): THREE.Group {
   const g = new THREE.Group();
   const white = "#fbf8f0";
-  const orange = "#f08a1c";
+  const orange = look === 2 ? "#e8641c" : "#f08a1c";
   const body = made([
     P(ball(0.15, { p: [0, 0.27, 0], s: [0.85, 0.8, 1.3] }), white),
     P(cone(0.07, 0.16, { p: [0, 0.31, -0.2], r: [-1.1, 0, 0] }), white),
@@ -785,10 +789,28 @@ export function buildGoose(): THREE.Group {
       P(cone(0.03, 0.1, { p: [0, 0.33, 0.16], r: [Math.PI / 2, 0, 0] }), orange),
       P(ball(0.011, { p: [0.035, 0.36, 0.11] }), "#1c1512"),
       P(ball(0.011, { p: [-0.035, 0.36, 0.11] }), "#1c1512"),
+      // angry brows and a red cloth round the neck
+      ...(look >= 1
+        ? [
+            P(box(0.05, 0.012, 0.014, { p: [0.03, 0.385, 0.115], r: [0, 0, -0.5] }, 0.004), "#1c1512"),
+            P(box(0.05, 0.012, 0.014, { p: [-0.03, 0.385, 0.115], r: [0, 0, 0.5] }, 0.004), "#1c1512"),
+            P(cyl(0.05, 0.054, 0.045, { p: [0, 0.1, 0.035] }, 10), "#d8332a"),
+            P(cone(0.035, 0.09, { p: [0, 0.05, 0.085], r: [Math.PI, 0, 0] }), "#d8332a"),
+          ]
+        : []),
+      // the king's crown
+      ...(look === 2
+        ? [
+            P(cyl(0.045, 0.04, 0.035, { p: [0, 0.405, 0.07] }, 8), "#ffc928"),
+            ...[0, 1, 2, 3, 4].map((i) => P(cone(0.014, 0.04, { p: [Math.cos(i * 1.257) * 0.036, 0.44, 0.07 + Math.sin(i * 1.257) * 0.036] }), "#ffc928")),
+            P(ball(0.012, { p: [0, 0.41, 0.115] }), "#d8332a"),
+          ]
+        : []),
     ]),
   );
   g.add(body, neck);
   g.userData.neck = neck;
+  g.scale.setScalar([1, 1.22, 1.75][look]);
   return g;
 }
 

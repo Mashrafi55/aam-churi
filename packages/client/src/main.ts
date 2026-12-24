@@ -284,10 +284,16 @@ function onEvent(ev: Ev): void {
       else if (mine(ev.by)) hud.popup(pick(push ? "pPush" : "pZap"), "good");
       break;
     }
+    case "thief":
+      if (mine(ev.owner)) {
+        snd("honk", 0.6);
+        if (once("thiefAlarm", 4)) hud.popup(pick("pThief"), "bad");
+      }
+      break;
     case "goose":
-      snd("honk", Math.max(mine(ev.owner) ? 0.5 : 0, at(ev.kid)));
+      snd("honk", Math.max(mine(ev.owner) ? 0.7 : 0, at(ev.kid)));
       say(ev.kid, "pecked");
-      if (mine(ev.owner) && once("goose", 5)) hud.popup(pick("pGoose"), "good");
+      if (mine(ev.owner)) hud.popup(ev.back > 0 ? `${pick("pGooseBack")} +${num(ev.back)}` : pick("pGoose"), "good");
       else if (mine(ev.kid)) hud.popup(pick("pGooseMe"), "bad");
       break;
     case "roof": {
@@ -587,7 +593,7 @@ async function boot(): Promise<void> {
       const me = sim.kids[0];
       // with stones in the pocket, a ring shows what the gulti would hit
       target = playing && me.items.stones > 0 ? scene.pickTarget(sim, target, names()) : null;
-      scene.frame(sim, frozen ? 1 : alpha, frozen ? 0 : ft, { play: mode !== "menu", target, goose: mode !== "menu" && save.up.goose > 0 });
+      scene.frame(sim, frozen ? 1 : alpha, frozen ? 0 : ft, { play: mode !== "menu", target, guard: mode !== "menu" ? save.up.goose : 0 });
       if (playing) {
         hud.update(sim, me, save);
         const d = sim.dadu;

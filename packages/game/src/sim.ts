@@ -1,6 +1,6 @@
 import { resolveCircleVsBoxes, rng, type Vec2 } from "@aam/engine";
 import { Walker, reachable } from "./nav";
-import { DADU, DOG, DT, GULTI, HEAT, ITEMS, KID, PUSH, RUN_SECONDS, SHAKE, TICKS } from "./tuning";
+import { DADU, DOG, DT, GUARD, GULTI, HEAT, ITEMS, KID, PUSH, RUN_SECONDS, SHAKE, TICKS } from "./tuning";
 import { BOXES, CIRCLES, GOLDEN, LAYOUT, MANGO_TYPES, N_TYPES, canSee, inOrchard, pondPush } from "./world";
 
 /** The whole game, with no drawing in it: the same code can later run on a server for online play. */
@@ -11,9 +11,9 @@ export interface Stats {
   cap: number; // mangoes carried
   stamina: number; // multiplier on sprint time
   shake: number; // multiplier on shaking strength
-  goose: boolean; // a goose guards the basket
+  guard: number; // level of the guard at the basket, 0 = none (see GUARD in tuning.ts)
 }
-export const BASE_STATS: Stats = { speed: 1, cap: KID.baseCap, stamina: 1, shake: 1, goose: false };
+export const BASE_STATS: Stats = { speed: 1, cap: KID.baseCap, stamina: 1, shake: 1, guard: 0 };
 
 /** Power-ups in the pocket: gulti stones, coconut water, firecrackers, banana peels. */
 export type ItemKey = "stones" | "dab" | "potka" | "peel";
@@ -60,7 +60,8 @@ export interface Kid extends Vec2 {
   hidden: boolean; // inside a bush
   shootCd: number;
   stealT: number;
-  gooseT: number; // how long this kid has been in a goose-guarded hideout
+  gooseT: number; // how long this kid has been in a guarded hideout
+  swag: number[]; // what this kid has lifted from the basket it is standing at (goes back if the guard pecks)
   kx: number; // knock-back speed
   ky: number;
   home: Vec2;
@@ -146,7 +147,8 @@ export type Ev =
   | { k: "stash"; kid: number; n: number; value: number }
   | { k: "steal"; kid: number; from: number; type: number }
   | { k: "zap"; kid: number; by: number; how: "push" | "stone" }
-  | { k: "goose"; kid: number; owner: number }
+  | { k: "goose"; kid: number; owner: number; back: number } // the guard pecked a thief; `back` mangoes went home
+  | { k: "thief"; kid: number; owner: number } // somebody has stepped into a guarded basket ring
   | { k: "shoot"; kid: number }
   | { k: "hit"; kid: number; tree: number }
   | { k: "miss"; kid: number; x: number; y: number; z: number }
@@ -218,7 +220,7 @@ export class Simulation {
       this.kids.push({
         id, name: names[id], x, y, px: x, py: y, dir: Math.PI / 2, moving: false, sprinting: false, shaking: false, effort: 0, grip: 0, pushCd: 0, boostT: 0,
         items: id === 0 ? { ...playerItems } : { ...NO_ITEMS }, carry: [], stash: new Array(N_TYPES).fill(0),
-        stamina: 1, winded: false, caught: 0, stun: 0, safe: 0, hidden: false, shootCd: 0, stealT: 0, gooseT: 0, kx: 0, ky: 0, home: { x: h.x, y: h.y },
+        stamina: 1, winded: false, caught: 0, stun: 0, safe: 0, hidden: false, shootCd: 0, stealT: 0, gooseT: 0, swag: [], kx: 0, ky: 0, home: { x: h.x, y: h.y },
         stats: id === 0 ? { ...playerStats } : { ...BASE_STATS }, lost: 0, stolen: 0, shaken: 0,
       });
     });
@@ -472,23 +474,40 @@ export class Simulation {
     }
     // standing in somebody else's basket ring: lift their mangoes one by one (unless their goose gets you first)
     const owner = this.kids.find((o) => o !== k && Math.hypot(k.x - o.home.x, k.y - o.home.y) < KID.homeRadius);
-    if (owner && owner.stats.goose && ++k.gooseT >= 70) {
+    const guard = owner ? Math.min(GUARD.max, owner.stats.guard) : 0;
+    if (owner && guard > 0 && ++k.gooseT === 1) this.events.push({ k: "thief", kid: k.id, owner: owner.id });
+    if (owner && guard > 0 && k.gooseT >= GUARD.peckTicks[guard]) {
+      // the peck: whatever was lifted on this visit goes back in the basket
+      let back = 0;
+      for (const t of k.swag) {
+        const i = k.carry.lastIndexOf(t);
+        if (i < 0) continue;
+        k.carry.splice(i, 1);
+        owner.stash[t]++;
+        k.stolen--;
+        back++;
+      }
+      k.swag = [];
       k.gooseT = 0;
-      this.knock(k, owner.home.x, owner.home.y, 34, 330);
-      this.spill(k, 3);
-      this.events.push({ k: "goose", kid: k.id, owner: owner.id });
-    } else if (owner && stashCount(owner) > 0 && k.carry.length < k.stats.cap) {
-      if (++k.stealT >= KID.stealTicks) {
+      k.stealT = 0;
+      this.knock(k, owner.home.x, owner.home.y, GUARD.stun[guard], GUARD.shove[guard]);
+      this.events.push({ k: "goose", kid: k.id, owner: owner.id, back });
+    } else if (owner && guard < GUARD.sealed && stashCount(owner) > 0 && k.carry.length < k.stats.cap) {
+      if (++k.stealT >= KID.stealTicks * GUARD.liftSlow[guard]) {
         k.stealT = 0;
         let t = N_TYPES - 1;
         while (owner.stash[t] === 0) t--;
         owner.stash[t]--;
         k.carry.push(t);
+        k.swag.push(t);
         k.stolen++;
         this.events.push({ k: "steal", kid: k.id, from: owner.id, type: t });
       }
     } else k.stealT = 0;
-    if (!owner) k.gooseT = 0;
+    if (!owner) {
+      k.gooseT = 0;
+      if (k.swag.length) k.swag = [];
+    }
 
     // ---- power-ups
     if (inp.shot && k.shootCd === 0 && k.items.stones > 0) this.shoot(k, inp.shot);

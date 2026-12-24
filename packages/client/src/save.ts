@@ -12,15 +12,15 @@ export interface Save {
   bought: number; // how many times something was bought (for the first-time hints)
 }
 /** Upgrades stay for ever. */
-export const UPGRADES: { key: UpKey; max: number; base: number; icon: string }[] = [
+export const UPGRADES: { key: UpKey; max: number; base: number; icon: string; prices?: number[] }[] = [
   { key: "shake", max: 8, base: 10, icon: "💪" },
   { key: "gamcha", max: 8, base: 12, icon: "🧺" },
   { key: "legs", max: 8, base: 15, icon: "👟" },
   { key: "dom", max: 5, base: 12, icon: "💨" },
-  { key: "goose", max: 1, base: 60, icon: "🦢" },
+  { key: "goose", max: 4, base: 25, icon: "🦢", prices: [25, 60, 120, 220] }, // the guard at your basket
 ];
 /** Each level costs a bit under one and a half times the one before. */
-export const price = (u: (typeof UPGRADES)[number], level: number): number => Math.round((u.base * Math.pow(1.45, level)) / 5) * 5;
+export const price = (u: (typeof UPGRADES)[number], level: number): number => u.prices?.[Math.min(level, u.prices.length - 1)] ?? Math.round((u.base * Math.pow(1.45, level)) / 5) * 5;
 
 /** Power-ups get used up. `pack` = how many you get for the price. */
 export const POWERUPS: { key: ItemKey; cost: number; pack: number }[] = [
@@ -52,4 +52,4 @@ export function loadSave(): Save {
 }
 export const storeSave = (s: Save): void => localStorage.setItem("aam.save", JSON.stringify(s));
 
-export const statsFor = (s: Save): Stats => ({ speed: 1 + 0.04 * s.up.legs, cap: BASE_STATS.cap + s.up.gamcha, stamina: 1 + 0.3 * s.up.dom, shake: 1 + 0.2 * s.up.shake, goose: s.up.goose > 0 });
+export const statsFor = (s: Save): Stats => ({ speed: 1 + 0.04 * s.up.legs, cap: BASE_STATS.cap + s.up.gamcha, stamina: 1 + 0.3 * s.up.dom, shake: 1 + 0.2 * s.up.shake, guard: Math.min(4, s.up.goose) });

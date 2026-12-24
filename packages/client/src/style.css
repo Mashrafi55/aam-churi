@@ -127,6 +127,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mark.edge i { display: block; left: -30px; top: -9px; width: 60px; height: 18px; background: conic-gradient(from 240deg at 100% 50%, #2b1a0c 60deg, transparent 0) right/14px 18px no-repeat; }
 .mark.home b { background-color: #c9f2b4; }
 .mark.home b::after { content: "🏠"; }
+.mark.home.alarm b { background-color: #ff5a36; animation: pulse 0.35s infinite; }
+.mark.home.alarm b::after { content: "🦢"; }
 .mark.dadu b { background-color: #ffd9d2; }
 .mark.dadu b::after { content: "👴"; }
 .mark.dadu.hot b { background-color: #ff5a36; animation: pulse 0.4s infinite; }

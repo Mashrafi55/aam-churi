@@ -18,7 +18,7 @@ export interface Target {
 export interface FrameOpts {
   play: boolean; // false = menu background
   target: Target | null; // what the gulti would hit right now (null = no stones, or nothing in front)
-  goose: boolean;
+  guard: number; // level of the guard at the player's basket (0 = none)
 }
 export interface Names {
   dog: string;
@@ -90,8 +90,11 @@ export class Scene {
   private dogPhase = 0;
   private dogRot = 0;
   private purses: HTMLElement[] = [];
-  private goose = buildGoose();
+  /** The guards at the player's basket: which birds stand there depends on the level. */
+  private geese: THREE.Group[] = [];
+  private guardLv = -1;
   private gooseT = 0;
+  private alarmT = 0; // seconds the "thief at your basket" warning has left
   private mangoes: THREE.InstancedMesh[] = []; // one batch per kind of mango
   private mangoInk: THREE.InstancedMesh[] = [];
   private mangoN: number[] = [];
@@ -173,8 +176,7 @@ export class Scene {
       el.style.setProperty("--c", c);
       return el;
     });
-    this.scene.add(this.dadu.root, this.dog.root, this.goose);
-    this.goose.visible = false;
+    this.scene.add(this.dadu.root, this.dog.root);
     this.xray(this.kids[0].rig.root, KID_COLORS[0]);
     this.xray(this.dadu.root, "#b3261c");
 
@@ -562,6 +564,9 @@ export class Scene {
       case "steal":
         if (ev.from === 0 || ev.kid === 0) this.float(ev.kid === 0 ? "+1" : "-1", sim.kids[ev.from].home.x, sim.kids[ev.from].home.y, 1.2, ev.kid === 0 ? "good" : "bad");
         break;
+      case "thief":
+        if (ev.owner === 0) this.alarmT = 3;
+        break;
       case "zap":
         if (ev.how === "push") this.kids[ev.by].anim.punch = 1;
       // falls through
@@ -796,15 +801,27 @@ export class Scene {
       this.beam.position.set(sim.trees[gold].x * S, 8, sim.trees[gold].y * S);
       (this.beam.material as THREE.MeshBasicMaterial).opacity = 0.26 + Math.sin(this.t * 4) * 0.1;
     }
-    // the guard goose stands by the player's basket
-    this.goose.visible = o.goose;
-    if (o.goose) {
+    // the guard stands by the player's basket: one goose, an angry one, two, then the swan king and his goose
+    if (o.guard !== this.guardLv) {
+      this.guardLv = o.guard;
+      for (const g of this.geese) this.scene.remove(g);
+      this.geese = ([[], [0], [1], [1, 1], [2, 1]][Math.min(4, o.guard)] ?? []).map((look) => buildGoose(look));
+      for (const g of this.geese) this.scene.add(g);
+    }
+    if (this.geese.length) {
       const h = LAYOUT.hideouts[0];
       this.gooseT = Math.max(0, this.gooseT - dt * 1.5);
-      this.goose.position.set(h.x * S - 0.75, Math.abs(Math.sin(this.gooseT * 12)) * 0.12 * this.gooseT, h.y * S + 0.55);
-      this.goose.rotation.y = 0.6 + Math.sin(this.t * 0.7) * 0.5;
-      (this.goose.userData.neck as THREE.Object3D).rotation.x = Math.sin(this.t * 2) * 0.08 + this.gooseT * Math.abs(Math.sin(this.gooseT * 14)) * 0.9;
+      this.geese.forEach((g, i) => {
+        const side = i === 0 ? -1 : 1;
+        const hop = Math.abs(Math.sin(this.gooseT * 12 + i)) * 0.12 * this.gooseT;
+        // when a thief is about they pace up and down, otherwise they stand and look around
+        const pace = this.alarmT > 0 ? Math.sin(this.t * 9 + i * 2) * 0.16 : 0;
+        g.position.set(h.x * S + side * 0.82 + pace, hop, h.y * S + 0.5 - i * 0.12);
+        g.rotation.y = side * -0.6 + Math.sin(this.t * 0.7 + i * 2) * 0.5;
+        (g.userData.neck as THREE.Object3D).rotation.x = Math.sin(this.t * 2 + i) * 0.08 + this.gooseT * Math.abs(Math.sin(this.gooseT * 14 + i)) * 0.9 + (this.alarmT > 0 ? 0.25 : 0);
+      });
     }
+    this.alarmT = Math.max(0, this.alarmT - dt);
   }
 
   private putMango(type: number, pos: THREE.Vector3, q: THREE.Quaternion, scale: number): void {
@@ -970,7 +987,10 @@ export class Scene {
     }
     // edge markers: home (when carrying), dadu (when up), golden mango
     const me = sim.kids[0];
-    const home = o.play && me.carry.length > 0 ? p.set(me.home.x * S, 2.9, me.home.y * S) : null;
+    // ... and home again, flashing red, while a thief is at your guarded basket
+    const alarm = o.play && this.alarmT > 0;
+    const home = o.play && (me.carry.length > 0 || alarm) ? p.set(me.home.x * S, 2.9, me.home.y * S) : null;
+    this.marks.home.classList.toggle("alarm", alarm);
     this.mark(this.marks.home, home, false);
     const d = sim.dadu;
     const danger = o.play && sim.daduAwake && d.state !== "scold";

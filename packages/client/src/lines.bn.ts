@@ -77,7 +77,9 @@ const LINES = {
   pZapMe: { spicy: ["ঢিল খাইছস!"], clean: ["ঢিল খাইলি!"] },
   pZap: { spicy: ["দে ঢিল!"] },
   pGooseMe: { spicy: ["হাঁসে ঠোকরাইছে!"] },
-  pGoose: { spicy: ["তোর হাঁস চোর খেদাইছে!"] },
+  pGoose: { spicy: ["তোর হাঁস চোর খেদাইছে!", "হাঁসে দিছে ঠোকর!"] },
+  pGooseBack: { spicy: ["চোরের মাল ফেরত!", "আম ফিরা আইছে!"] },
+  pThief: { spicy: ["চোর! চোর! তোর ঝুড়িতে!", "ওই! তোর ঝুড়িতে চোর!"] },
   pSpotted: { spicy: ["দেইখা ফেলছে! পালা!"] },
   pLost: { spicy: ["হারায়া ফেলছে! বাঁইচা গেছস"], clean: ["হারায়া ফেলছে! বাঁইচা গেলি"] },
   pNoAim: { spicy: ["সামনে কিছু নাই"] },
@@ -177,7 +179,7 @@ const T = {
   upDom: ["লম্বা দম", "Long breath"],
   upDomD: ["বেশিক্ষণ দৌড়াইতে পারস", "Sprint for longer"],
   upGoose: ["পাহারাদার হাঁস", "Guard goose"],
-  upGooseD: ["তোর ঝুড়িতে চোর আইলে ঠোকর দেয়", "Pecks anyone raiding your basket"],
+  upGooseD: ["চোরকে ঠোকর দেয়, আম ফেরত আনে। ১: হাঁস · ২: রাগী হাঁস · ৩: দুইটা হাঁস · ৪: রাজহাঁস, কেউ কিছু নিতে পারে না", "Pecks thieves and brings the mangoes back. 1: goose · 2: angry goose · 3: two geese · 4: swan king, nobody can take anything"],
   keys: ["WASD = হাঁটা · Space = ঝাঁকা, ধাক্কা · Shift = দৌড় · 1-4 = জিনিস · 5-9 = শক্তি বাড়া · B = দোকান", "WASD = move · Space = shake, shove · Shift = run · 1-4 = power-ups · 5-9 = upgrades · B = shop"],
 } as const;
 export type TKey = keyof typeof T;

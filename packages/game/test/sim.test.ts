@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_STATS, HEAT, KID, LAYOUT, NO_INPUT, NO_ITEMS, RivalBot, SHAKE, Simulation, TICKS, findPath, stashCount, stashValue, type Input } from "../src";
+import { BASE_STATS, GUARD, HEAT, KID, LAYOUT, NO_INPUT, NO_ITEMS, RivalBot, SHAKE, Simulation, TICKS, findPath, stashCount, stashValue, type Input } from "../src";
 
 const idle = [NO_INPUT, NO_INPUT, NO_INPUT, NO_INPUT];
 const only = (inp: Partial<Input>): Input[] => [{ ...NO_INPUT, ...inp }, NO_INPUT, NO_INPUT, NO_INPUT];
@@ -146,7 +146,7 @@ describe("aam churi rules", () => {
     expect(s2.daduSees(s2.kids[0])).toBe(false);
   });
 
-  it("standing in a rival basket steals; a shove makes the thief drop it; a goose guards", () => {
+  it("standing in a rival basket steals; a shove makes the thief drop it", () => {
     const sim = new Simulation(1);
     const rival = sim.kids[1];
     rival.stash[2] = 3;
@@ -161,17 +161,37 @@ describe("aam churi rules", () => {
     expect(sim.kids[0].stun).toBeGreaterThan(0);
     expect(sim.kids[0].carry.length).toBe(0);
     expect(sim.context(sim.kids[1])).toBe(""); // cooling down: cannot shove again at once
-    // goose
-    const s2 = new Simulation(1, undefined, { ...BASE_STATS, goose: true });
-    s2.kids[0].stash[3] = 5;
-    put(s2, 0, 1000, 1700);
-    put(s2, 1, s2.kids[0].home.x, s2.kids[0].home.y + 60);
-    let pecked = false;
-    for (let i = 0; i < 100; i++) {
-      s2.step(idle);
-      if (events(s2).includes("goose")) pecked = true;
+  });
+
+  it("the guard pecks a thief and the loot goes back; each level leaves less time; the top level lets nothing go", () => {
+    const raid = (guard: number, stay: number): { kept: number; pecks: number; warned: boolean; left: number } => {
+      const s = new Simulation(1, undefined, { ...BASE_STATS, guard });
+      s.kids[0].stash[3] = 9;
+      put(s, 0, 1000, 1700);
+      for (const id of [2, 3]) put(s, id, 300 + id * 40, 1900);
+      put(s, 1, s.kids[0].home.x, s.kids[0].home.y + 60);
+      let pecks = 0;
+      let warned = false;
+      for (let i = 0; i < stay; i++) {
+        s.step(idle);
+        for (const e of s.drainEvents()) {
+          if (e.k === "goose") pecks++;
+          if (e.k === "thief") warned = true;
+        }
+      }
+      return { kept: s.kids[1].carry.length, pecks, warned, left: stashCount(s.kids[0]) };
+    };
+    // no guard: a thief standing there just keeps lifting
+    expect(raid(0, 50)).toMatchObject({ kept: 3, pecks: 0, warned: false, left: 6 });
+    for (const lv of [1, 2, 3, 4]) {
+      // staying past the peck: stunned, and everything is back in the basket
+      const stayed = raid(lv, GUARD.peckTicks[lv] + 2);
+      expect(stayed).toMatchObject({ kept: 0, pecks: 1, warned: true, left: 9 });
+      // leaving one tick before the peck is the most a thief can ever get: less as the level goes up, nothing at the top
+      const most = raid(lv, GUARD.peckTicks[lv] - 1);
+      expect(most.pecks).toBe(0);
+      expect(most.kept).toBe([0, 3, 1, 1, 0][lv]);
     }
-    expect(pecked).toBe(true);
   });
 
   it("the gulti needs stones, knocks a mango down from far away, and makes a rival drop mangoes", () => {
