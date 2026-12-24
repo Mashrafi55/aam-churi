@@ -212,7 +212,7 @@ export class Simulation {
   private roofT = -9999;
   private bed = reachable({ x: LAYOUT.chouki.x, y: LAYOUT.chouki.y + 44 }); // where dadu stands to get into bed
 
-  constructor(seed = 1, names = ["তুই", "রনি", "জুয়েল", "বল্টু"], playerStats: Stats = BASE_STATS, playerItems: Items = NO_ITEMS) {
+  constructor(seed = 1, names = ["তুই", "রনি", "মুন্নি", "বল্টু"], playerStats: Stats = BASE_STATS, playerItems: Items = NO_ITEMS) {
     this.rand = rng(seed);
     LAYOUT.hideouts.forEach((h, id) => {
       const x = h.x;

@@ -2,7 +2,7 @@ import { DADU, GULTI, KID, LAYOUT, MANGO_TYPES, GOLDEN, SHAKE, TICKS, roofPoint,
 import { num } from "./lines.bn";
 import * as THREE from "three";
 import { MANGO_LOOK, STALK_LEN, mangoGeo, mangoHalf, peelGeo, stalkGeo } from "./mango";
-import { Rig, buildDadu, buildDog, buildGoose, buildKid, buildPotka, buildSandal, buildStone, poseDadu, poseDog, poseKid, type DaduMove, type DogRig, type KidAnim } from "./models";
+import { Rig, buildDadu, buildDog, buildGoose, buildKid, buildPotka, buildSandal, buildStone, poseDadu, poseDog, poseKid, type DaduMove, type DogRig, type KidAnim, type Outfit } from "./models";
 import { VERT, outlineMat, toon, toonMat } from "./toon";
 import { KID_COLORS, S } from "./view";
 import { CROWN, SKY_LOW, buildWorld, type World } from "./world3d";
@@ -90,6 +90,7 @@ export class Scene {
   private dogPhase = 0;
   private dogRot = 0;
   private purses: HTMLElement[] = [];
+  private look: Outfit = "";
   /** The guards at the player's basket: which birds stand there depends on the level. */
   private geese: THREE.Group[] = [];
   private guardLv = -1;
@@ -253,6 +254,20 @@ export class Scene {
    * So nobody gets lost behind the house or a haystack: a flat-colour copy of the character that is only drawn
    * where something solid is in front of it. (It is drawn after the solid scenery but before the character itself.)
    */
+  /** Put an outfit on the player's kid (the puppet is built again, in the same place). */
+  setLook(outfit: Outfit): void {
+    if (outfit === this.look) return;
+    this.look = outfit;
+    const k = this.kids[0];
+    const rig = buildKid(0, outfit);
+    rig.root.position.copy(k.rig.root.position);
+    rig.root.rotation.copy(k.rig.root.rotation);
+    this.scene.remove(k.rig.root);
+    this.scene.add(rig.root);
+    k.rig = rig;
+    this.xray(rig.root, KID_COLORS[0]);
+  }
+
   private xray(root: THREE.Object3D, color: string): void {
     const mat = new THREE.MeshBasicMaterial({ color, depthFunc: THREE.GreaterDepth, depthWrite: false });
     const parts: THREE.Mesh[] = [];

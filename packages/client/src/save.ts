@@ -1,4 +1,5 @@
 import { BASE_STATS, NO_ITEMS, N_TYPES, type ItemKey, type Items, type Stats } from "@aam/game";
+import type { Outfit } from "./models";
 
 /** What the browser remembers between runs: money, upgrades, power-ups in the pocket, best score, the mango book. */
 export type UpKey = "shake" | "gamcha" | "legs" | "dom" | "goose";
@@ -10,7 +11,16 @@ export interface Save {
   up: Record<UpKey, number>;
   items: Items;
   bought: number; // how many times something was bought (for the first-time hints)
+  looks: Outfit[]; // outfits you own
+  look: Outfit; // the one you are wearing ("" = your own clothes)
 }
+/** Outfits: bought once, kept for ever, looks only. */
+export const OUTFITS: { key: Exclude<Outfit, "">; cost: number; icon: string }[] = [
+  { key: "cap", cost: 30, icon: "🧢" },
+  { key: "lungi", cost: 45, icon: "🩳" },
+  { key: "shades", cost: 60, icon: "🕶️" },
+  { key: "panjabi", cost: 90, icon: "🌙" },
+];
 /** Upgrades stay for ever. */
 export const UPGRADES: { key: UpKey; max: number; base: number; icon: string; prices?: number[] }[] = [
   { key: "shake", max: 8, base: 10, icon: "💪" },
@@ -31,7 +41,7 @@ export const POWERUPS: { key: ItemKey; cost: number; pack: number }[] = [
 ];
 
 export function loadSave(): Save {
-  const fresh: Save = { coins: 0, best: 0, runs: 0, book: new Array(N_TYPES).fill(0), up: { shake: 0, gamcha: 0, legs: 0, dom: 0, goose: 0 }, items: { ...NO_ITEMS }, bought: 0 };
+  const fresh: Save = { coins: 0, best: 0, runs: 0, book: new Array(N_TYPES).fill(0), up: { shake: 0, gamcha: 0, legs: 0, dom: 0, goose: 0 }, items: { ...NO_ITEMS }, bought: 0, looks: [], look: "" };
   try {
     const v = JSON.parse(localStorage.getItem("aam.save") ?? "null");
     if (v && typeof v === "object") {
@@ -39,7 +49,8 @@ export function loadSave(): Save {
       const up = { ...fresh.up, ...(v.up ?? {}) };
       if (v.up?.gulti) up.shake = Math.max(up.shake, v.up.gulti); // the old "better gulti" upgrade became strong hands
       delete (up as Record<string, number>).gulti;
-      return { ...fresh, ...v, book, up, items: { ...fresh.items, ...(v.items ?? {}) } };
+      const looks = (Array.isArray(v.looks) ? v.looks : []).filter((k: string) => OUTFITS.some((o) => o.key === k));
+      return { ...fresh, ...v, book, up, items: { ...fresh.items, ...(v.items ?? {}) }, looks, look: looks.includes(v.look) ? v.look : "" };
     }
     // first run after the old top-down version: keep its best score and book
     fresh.best = +(localStorage.getItem("aam.best") ?? 0) || 0;

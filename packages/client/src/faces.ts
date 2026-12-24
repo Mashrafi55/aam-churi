@@ -4,7 +4,9 @@ import * as THREE from "three";
  * Faces are small drawings put on the front of each head, so they can change:
  * a kid squints one eye when aiming, cries during kan dhora; dadu goes from asleep to furious.
  */
-export type KidFace = "idle" | "blink" | "run" | "happy" | "scared" | "hurt" | "aim" | "cry" | "sneak";
+export type KidFace = "idle" | "blink" | "run" | "happy" | "scared" | "hurt" | "aim" | "cry" | "sneak" | "cheeky";
+/** Little things that make each kid's face its own. Add them together. */
+export const FACE = { lashes: 1, freckles: 2, gap: 4, shades: 8 };
 export type DaduFace = "sleep" | "angry" | "look" | "tired" | "ouch" | "rage";
 type Eye = "open" | "wide" | "squint" | "happy" | "line" | "shut";
 type Mouth = "smile" | "grin" | "open" | "o" | "grit" | "frown" | "wail" | "tongue" | "flat";
@@ -77,7 +79,7 @@ function brow(x: CanvasRenderingContext2D, cx: number, cy: number, side: number,
   line(color, w);
 }
 
-function mouth(x: CanvasRenderingContext2D, kind: Mouth, cy = 138, teeth = 0): void {
+function mouthAt(x: CanvasRenderingContext2D, kind: Mouth, cy = 138, teeth = 0): void {
   const cx = 128;
   x.strokeStyle = INK;
   x.lineWidth = 5;
@@ -188,8 +190,10 @@ function make(key: string, draw: (x: CanvasRenderingContext2D) => void): THREE.C
   return t;
 }
 
-export function kidFace(f: KidFace): THREE.CanvasTexture {
-  return make(`kid:${f}`, (x) => {
+export function kidFace(f: KidFace, style = 0): THREE.CanvasTexture {
+  return make(`kid:${f}:${style}`, (x) => {
+    const teeth = style & FACE.gap ? 2 : 0; // two big front teeth
+    const mouth = (xx: CanvasRenderingContext2D, kind: Mouth): void => mouthAt(xx, kind, 138, teeth);
     const both = (k: Eye, look = 0): void => (eye(x, L, EY, k, -1, look), eye(x, R, EY, k, 1, look));
     const brows = (tilt: number, dy = 0): void => (brow(x, L, EY - 42 + dy, -1, tilt), brow(x, R, EY - 42 + dy, 1, tilt));
     x.fillStyle = "rgba(255,105,85,0.36)";
@@ -244,6 +248,57 @@ export function kidFace(f: KidFace): THREE.CanvasTexture {
         brows(-0.4, -3);
         mouth(x, "o");
         break;
+      case "cheeky": // a full bundle: half-shut eyes looking sideways, one brow up, a big grin
+        both("squint", 6);
+        brow(x, L, EY - 36, -1, 0.35);
+        brow(x, R, EY - 50, 1, -0.2);
+        mouth(x, "grin");
+        break;
+    }
+    x.lineCap = "round";
+    if (style & FACE.freckles) {
+      x.fillStyle = "rgba(120,60,30,0.55)";
+      for (const [fx, fy] of [[44, 104], [56, 112], [36, 116], [212, 104], [200, 112], [220, 116], [122, 108], [134, 110]]) (x.beginPath(), x.arc(fx, fy, 3.2, 0, 7), x.fill());
+    }
+    if (style & FACE.lashes && f !== "hurt") {
+      x.strokeStyle = INK;
+      x.lineWidth = 4.5;
+      for (const [cx, sd] of [[L, -1], [R, 1]]) {
+        x.beginPath();
+        x.moveTo(cx + sd * 17, EY - 19);
+        x.lineTo(cx + sd * 28, EY - 30);
+        x.moveTo(cx + sd * 22, EY - 9);
+        x.lineTo(cx + sd * 35, EY - 15);
+        x.stroke();
+      }
+    }
+    if (style & FACE.shades) {
+      // sunglasses over the eyes: the brows and the mouth do the acting
+      x.fillStyle = "#15120f";
+      x.strokeStyle = INK;
+      x.lineWidth = 6;
+      for (const cx of [L, R]) {
+        x.beginPath();
+        x.roundRect(cx - 34, EY - 24, 68, 46, 16);
+        x.fill();
+        x.stroke();
+      }
+      x.beginPath();
+      x.moveTo(L + 34, EY - 8);
+      x.quadraticCurveTo(128, EY - 20, R - 34, EY - 8);
+      x.moveTo(L - 34, EY - 10);
+      x.lineTo(6, EY - 18);
+      x.moveTo(R + 34, EY - 10);
+      x.lineTo(250, EY - 18);
+      x.stroke();
+      x.strokeStyle = "rgba(255,255,255,0.75)";
+      x.lineWidth = 5;
+      for (const cx of [L, R]) {
+        x.beginPath();
+        x.moveTo(cx - 20, EY - 12);
+        x.lineTo(cx - 6, EY - 14);
+        x.stroke();
+      }
     }
   });
 }
@@ -284,34 +339,34 @@ export function daduFace(f: DaduFace): THREE.CanvasTexture {
       case "sleep":
         both("line");
         brows(-0.15, 4);
-        mouth(x, "o", 146);
+        mouthAt(x, "o", 146);
         break;
       case "angry":
         both("open");
         brows(1.0, 6);
-        mouth(x, "open", 146, 2);
+        mouthAt(x, "open", 146, 2);
         break;
       case "rage":
         both("wide");
         brows(1.25, 8);
-        mouth(x, "wail", 144, 2);
+        mouthAt(x, "wail", 144, 2);
         break;
       case "look":
         both("squint", 6);
         brow(x, L + 6, EY - 20, -1, 0.7, white, 14, 27);
         brow(x, R - 6, EY - 34, 1, 0.2, white, 14, 27);
-        mouth(x, "frown", 146);
+        mouthAt(x, "frown", 146);
         break;
       case "tired":
         both("squint");
         brows(-0.8, 2);
-        mouth(x, "o", 146);
+        mouthAt(x, "o", 146);
         drops(x, false, true);
         break;
       case "ouch":
         both("shut");
         brows(0.3);
-        mouth(x, "wail", 144, 2);
+        mouthAt(x, "wail", 144, 2);
         break;
     }
     // moustache over the mouth

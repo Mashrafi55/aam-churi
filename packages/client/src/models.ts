@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { daduFace, kidFace, type DaduFace, type KidFace } from "./faces";
+import { FACE, daduFace, kidFace, type DaduFace, type KidFace } from "./faces";
 import { P, ball, box, cone, cyl, dome, gamchaTex, limb as made, lungiTex, pill, toon, toonMat, tube, xf, type Part } from "./toon";
 import { KID_COLORS } from "./view";
 
@@ -53,6 +53,7 @@ export class Rig {
   pose: Pose = { ...ZERO };
   want: Pose = { ...ZERO };
   hunch = 0; // resting forward bend of the spine
+  style = 0; // FACE bits for a kid's own face details
   extra: Record<string, THREE.Object3D> = {};
   private faceMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
   private faceKey = "";
@@ -112,98 +113,230 @@ export class Rig {
 }
 
 // ====================================================================== kids
+/** Clothes the player can buy and wear ("" = the kid's own). They change looks only. */
+export type Outfit = "" | "lungi" | "cap" | "shades" | "panjabi";
 interface KidLook {
   skin: string;
-  shirt: string;
-  shorts: string;
-  hair: number;
+  hair: "tuft" | "part" | "braids" | "shaved";
   hairCol: string;
-  sleeves: boolean;
+  top: "shirt" | "uniform" | "frock" | "sando" | "panjabi";
+  topCol: string;
+  trim: string; // collar, buttons, print: the second colour
+  bottom: "shorts" | "skirt" | "lungi" | "pajama";
+  bottomCol: string;
+  head: "" | "gamcha" | "cap" | "tupi";
+  extra: "" | "patch" | "tie" | "amulet";
   wide: number;
   tall: number;
+  face: number; // FACE bits: little things that make each face its own
 }
+const CREAM = "#f6f1e4";
 const LOOKS: KidLook[] = [
-  { skin: "#cf8f62", shirt: KID_COLORS[0], shorts: "#2b4a80", hair: 0, hairCol: "#1d1410", sleeves: true, wide: 1, tall: 1 },
-  { skin: "#b9774a", shirt: KID_COLORS[1], shorts: "#8a6a44", hair: 1, hairCol: "#17110e", sleeves: true, wide: 1, tall: 0.97 },
-  { skin: "#d9a074", shirt: KID_COLORS[2], shorts: "#3d3d4c", hair: 2, hairCol: "#241812", sleeves: false, wide: 0.93, tall: 1.08 },
-  { skin: "#a86a42", shirt: KID_COLORS[3], shorts: "#8a3b2b", hair: 3, hairCol: "#3d2f27", sleeves: true, wide: 1.2, tall: 0.95 },
+  // তুই: red half-shirt, patched half-pant, gamcha tied round the head
+  { skin: "#cf8f62", hair: "tuft", hairCol: "#1d1410", top: "shirt", topCol: KID_COLORS[0], trim: "#fff3d6", bottom: "shorts", bottomCol: "#2b4a80", head: "gamcha", extra: "patch", wide: 1, tall: 1, face: 0 },
+  // রনি: school uniform (white shirt, blue half-pant and tie), neat side parting, freckles
+  { skin: "#b9774a", hair: "part", hairCol: "#17110e", top: "uniform", topCol: CREAM, trim: KID_COLORS[1], bottom: "shorts", bottomCol: "#1f62ad", head: "", extra: "tie", wide: 0.96, tall: 1.03, face: FACE.freckles },
+  // মুন্নি: two braids with red ribbons, printed frock, bangles
+  { skin: "#d9a074", hair: "braids", hairCol: "#1a1210", top: "frock", topCol: KID_COLORS[2], trim: "#ffe14d", bottom: "skirt", bottomCol: KID_COLORS[2], head: "", extra: "", wide: 0.95, tall: 0.98, face: FACE.lashes },
+  // বল্টু: chubby, shaved head, sando genji tight over the belly, an amulet on a string
+  { skin: "#a86a42", hair: "shaved", hairCol: "#3d2f27", top: "sando", topCol: KID_COLORS[3], trim: "#fff3d6", bottom: "shorts", bottomCol: "#6b3a2a", head: "", extra: "amulet", wide: 1.24, tall: 0.94, face: FACE.gap },
 ];
-const shade = (hex: string, f: number): THREE.Color => new THREE.Color(hex).multiplyScalar(f);
+/** The kid's own look with an outfit put on top. The second colour stays the kid's own, so you can still tell who is who. */
+function dress(i: number, outfit: Outfit): KidLook {
+  const L = { ...LOOKS[i] };
+  const mine = KID_COLORS[i];
+  if (outfit === "lungi") Object.assign(L, { top: "sando", topCol: CREAM, trim: mine, bottom: "lungi", extra: "" });
+  else if (outfit === "cap") Object.assign(L, { head: "cap" });
+  else if (outfit === "shades") L.face |= FACE.shades;
+  else if (outfit === "panjabi") Object.assign(L, { top: "panjabi", topCol: "#f3ead2", trim: mine, bottom: "pajama", bottomCol: CREAM, head: "tupi", extra: "" });
+  return L;
+}
+const shade = (hex: THREE.ColorRepresentation, f: number): THREE.Color => new THREE.Color(hex).multiplyScalar(f);
+const HEAD_R = 0.2;
+const HEAD_Y = 0.175;
 
-function hairParts(kind: number, col: string): Part[] {
-  const y = 0.165;
+function hairParts(kind: KidLook["hair"], col: string): Part[] {
+  const y = HEAD_Y;
+  const R = HEAD_R + 0.013;
   switch (kind) {
-    case 0: // short, with a little tuft at the front
-      return [P(dome(0.197, 1.22, { p: [0, y, 0], r: [-0.42, 0, 0] }), col), P(cone(0.05, 0.11, { p: [0.02, y + 0.17, 0.11], r: [1.0, 0, -0.2] }), col), P(cone(0.04, 0.09, { p: [-0.04, y + 0.18, 0.09], r: [0.8, 0, 0.3] }), col)];
-    case 1: // bowl cut
-      return [P(dome(0.2, 1.36, { p: [0, y, 0], r: [-0.3, 0, 0] }), col)];
-    case 2: {
-      // spikes
-      const parts = [P(dome(0.195, 1.15, { p: [0, y, 0], r: [-0.4, 0, 0] }), col)];
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        const rx = Math.cos(a) * 0.55;
-        const rz = Math.sin(a) * 0.55;
-        parts.push(P(cone(0.05, 0.14, { p: [Math.sin(a) * 0.09, y + 0.2, Math.cos(a) * 0.09 - 0.01], r: [rx, 0, -rz] }), col));
+    case "tuft": // short, with a little tuft at the front
+      return [
+        P(dome(R, 1.22, { p: [0, y, 0], r: [-0.42, 0, 0] }), col),
+        P(cone(0.055, 0.12, { p: [0.02, y + 0.185, 0.12], r: [1.0, 0, -0.2] }), col),
+        P(cone(0.045, 0.1, { p: [-0.045, y + 0.195, 0.1], r: [0.8, 0, 0.3] }), col),
+        P(cone(0.04, 0.09, { p: [0.07, y + 0.19, 0.07], r: [0.7, 0, -0.5] }), col),
+      ];
+    case "part": // combed flat to one side with a neat parting
+      return [
+        P(dome(R + 0.002, 1.32, { p: [0, y, 0], r: [-0.34, 0, 0.1] }), col),
+        P(ball(0.105, { p: [0.075, y + 0.15, 0.1], s: [1.25, 0.5, 0.95], r: [0.2, 0, -0.35] }), col),
+        P(ball(0.06, { p: [-0.12, y + 0.14, 0.11], s: [0.9, 0.5, 0.9] }), col),
+        P(box(0.012, 0.012, 0.15, { p: [-0.065, y + 0.207, 0.03], r: [0.35, 0, 0] }, 0.005), shade(col, 2.6)), // the parting
+      ];
+    case "braids": {
+      // centre parting, hair pulled back, a braid behind each ear with a red ribbon bow
+      const parts = [P(dome(R + 0.002, 1.42, { p: [0, y, 0], r: [-0.3, 0, 0] }), col), P(box(0.012, 0.012, 0.16, { p: [0, y + 0.209, 0.04], r: [0.36, 0, 0] }, 0.005), shade(col, 2.6))];
+      for (const sd of [1, -1]) {
+        parts.push(
+          P(ball(0.055, { p: [0.19 * sd, y - 0.06, -0.06] }), col),
+          P(ball(0.05, { p: [0.21 * sd, y - 0.15, -0.05] }), col),
+          P(ball(0.045, { p: [0.215 * sd, y - 0.235, -0.04] }), col),
+          P(cone(0.04, 0.09, { p: [0.215 * sd, y - 0.31, -0.035], r: [Math.PI, 0, 0] }), col),
+          P(ball(0.036, { p: [0.165 * sd, y + 0.005, -0.03], s: [1.3, 0.8, 0.6] }), "#e02d2d"),
+          P(ball(0.036, { p: [0.24 * sd, y + 0.005, -0.03], s: [1.3, 0.8, 0.6] }), "#e02d2d"),
+          P(ball(0.022, { p: [0.203 * sd, y + 0.005, -0.02] }), "#b81f1f"),
+        );
       }
-      parts.push(P(cone(0.055, 0.15, { p: [0, y + 0.23, 0] }), col));
       return parts;
     }
-    default: // shaved
-      return [P(dome(0.19, 1.12, { p: [0, y, 0], r: [-0.38, 0, 0] }), col)];
+    default: // shaved close
+      return [P(dome(HEAD_R + 0.006, 1.1, { p: [0, y, 0], r: [-0.38, 0, 0] }), col)];
   }
 }
 
-export function buildKid(i: number): Rig {
-  const L = LOOKS[i];
+function headwear(kind: KidLook["head"], mine: string): Part[] {
+  const y = HEAD_Y;
+  switch (kind) {
+    case "gamcha": {
+      // a red-and-white gamcha tied round the forehead, knot and two tails at the side
+      const red = "#d8332a";
+      return [
+        P(cyl(HEAD_R + 0.017, HEAD_R + 0.02, 0.058, { p: [0, y + 0.085, -0.005], r: [-0.14, 0, 0] }, 22), red),
+        P(cyl(HEAD_R + 0.019, HEAD_R + 0.022, 0.014, { p: [0, y + 0.085, -0.005], r: [-0.14, 0, 0] }, 22), "#fff3d6"),
+        P(ball(0.042, { p: [0.2, y + 0.07, -0.1] }), red),
+        P(box(0.04, 0.14, 0.014, { p: [0.225, y - 0.01, -0.125], r: [0.15, 0, -0.28] }, 0.006), red),
+        P(box(0.036, 0.11, 0.014, { p: [0.175, y - 0.0, -0.155], r: [0.3, 0, 0.2] }, 0.006), "#fff3d6"),
+      ];
+    }
+    case "cap": // cricket cap with a brim
+      return [
+        P(dome(HEAD_R + 0.024, 1.08, { p: [0, y + 0.01, 0], r: [-0.3, 0, 0] }), "#1f7a4a"),
+        P(ball(0.11, { p: [0, y + 0.1, 0.2], s: [1.25, 0.13, 1.0], r: [0.25, 0, 0] }), "#18603a"),
+        P(ball(0.02, { p: [0, y + 0.232, -0.068] }), "#ffd53d"),
+        P(ball(0.034, { p: [0, y + 0.15, 0.168], s: [1, 1, 0.4] }), "#ffd53d"),
+      ];
+    case "tupi": // round white cap
+      return [P(cyl(0.158, 0.176, 0.085, { p: [0, y + 0.175, -0.01], r: [-0.1, 0, 0] }, 18), "#fbf8f0"), P(cyl(0.178, 0.178, 0.018, { p: [0, y + 0.14, -0.005], r: [-0.1, 0, 0] }, 18), mine)];
+    default:
+      return [];
+  }
+}
+
+export function buildKid(i: number, outfit: Outfit = ""): Rig {
+  const L = dress(i, outfit);
   const r = new Rig();
-  const skin = L.skin;
+  const { skin, topCol: tc, trim } = L;
+  r.style = L.face;
   r.body.scale.set(L.wide, L.tall, L.wide);
-  r.hips.position.y = 0.4;
-  r.hips.add(made([P(ball(0.13, { p: [0, 0.03, 0], s: [1, 0.74, 0.86] }), L.shorts)]));
+
+  // ---- hips, and whatever hangs from the waist
+  r.hips.position.y = 0.37;
+  const covered = L.bottom === "pajama"; // legs inside cloth all the way down
+  const hip: Part[] = [P(ball(0.135, { p: [0, 0.035, 0], s: [1, 0.78, 0.88] }), L.bottom === "skirt" ? tc : L.bottomCol)];
+  if (L.bottom === "skirt") {
+    hip.push(P(cyl(0.125, 0.255, 0.21, { p: [0, -0.045, 0], s: [1, 1, 0.93] }, 18), tc), P(cyl(0.256, 0.263, 0.03, { p: [0, -0.14, 0], s: [1, 1, 0.93] }, 18), trim));
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * 6.283 + 0.3;
+      const rad = k % 2 ? 0.2 : 0.165;
+      hip.push(P(ball(0.022, { p: [Math.sin(a) * rad, k % 2 ? -0.075 : -0.02, Math.cos(a) * rad * 0.93], s: [1, 1, 0.5], r: [0, a, 0] }), trim));
+    }
+  }
+  if (L.top === "panjabi") hip.push(P(cyl(0.14, 0.186, 0.215, { p: [0, -0.05, 0], s: [1, 1, 0.86] }, 16), tc), P(box(0.03, 0.2, 0.012, { p: [0, -0.04, 0.14], r: [-0.2, 0, 0] }, 0.005), trim));
+  r.hips.add(made(hip));
+  if (L.bottom === "lungi") {
+    const wrap = toon(xf(new THREE.CylinderGeometry(0.136, 0.2, 0.235, 18), { p: [0, -0.055, 0], s: [1, 1, 0.9] }), 0.011, toonMat({ map: lungiTex() }), 0.045);
+    (wrap.material as THREE.MeshToonMaterial).map!.repeat.set(5, 1.3);
+    r.hips.add(wrap, made([P(ball(0.045, { p: [0.03, 0.055, 0.118], s: [1.2, 0.8, 0.8] }), "#3f7fb0")]));
+  }
   for (const side of [1, -1]) {
     const leg = side > 0 ? r.legL : r.legR;
     const knee = side > 0 ? r.kneL : r.kneR;
-    leg.position.set(0.068 * side, 0, 0);
-    leg.add(made([P(pill(0.05, 0.09, { p: [0, -0.085, 0] }), skin), P(cyl(0.062, 0.072, 0.13, { p: [0, -0.045, 0] }), L.shorts)]));
-    knee.position.y = -0.17;
+    const legCol = covered ? L.bottomCol : skin;
+    leg.position.set(0.07 * side, 0, 0);
+    // limbs taper and are the same thickness on both sides of a joint, so no dark ring shows there
+    const kr = covered ? 0.052 : 0.046; // knee
+    const thigh: Part[] = [P(cyl(kr + 0.009, kr, 0.165, { p: [0, -0.0825, 0] }), legCol), P(ball(kr, { p: [0, -0.165, 0] }), legCol)];
+    if (L.bottom === "shorts") {
+      thigh.push(P(cyl(0.066, 0.078, 0.13, { p: [0, -0.05, 0] }), L.bottomCol), P(cyl(0.08, 0.08, 0.022, { p: [0, -0.108, 0] }), shade(L.bottomCol, 0.74)));
+      if (L.extra === "patch" && side < 0) thigh.push(P(box(0.056, 0.05, 0.014, { p: [-0.012, -0.055, 0.068], r: [0.08, -0.15, 0.2] }, 0.005), "#f0c64a"));
+    }
+    leg.add(made(thigh));
+    knee.position.y = -0.165;
     knee.add(
       made([
-        P(pill(0.044, 0.09, { p: [0, -0.075, 0] }), skin),
-        P(ball(0.05, { p: [0, -0.185, 0.03], s: [1, 0.62, 1.7] }), skin),
-        P(box(0.104, 0.022, 0.2, { p: [0, -0.218, 0.03] }, 0.009), "#5a3a22"),
-        P(box(0.11, 0.024, 0.032, { p: [0, -0.186, 0.065] }, 0.008), "#2f6fc0"),
+        P(cyl(kr, kr - 0.005, 0.15, { p: [0, -0.075, 0] }), legCol),
+        P(ball(0.056, { p: [0, -0.165, 0.035], s: [1, 0.62, 1.75] }), skin),
+        P(box(0.116, 0.022, 0.215, { p: [0, -0.2, 0.035] }, 0.009), "#5a3a22"),
+        P(box(0.122, 0.026, 0.036, { p: [0, -0.166, 0.075] }, 0.008), i === 2 ? "#e02d2d" : "#2f6fc0"),
       ]),
     );
   }
-  r.spine.position.y = 0.45;
-  r.spine.add(
-    made([
-      P(pill(0.118, 0.1, { p: [0, 0.14, 0], s: [1, 1, 0.82] }), L.shirt),
-      P(cyl(0.117, 0.146, 0.1, { p: [0, 0.015, 0], s: [1, 1, 0.86] }), L.shirt), // the shirt hangs loose over the shorts
-      P(cyl(0.042, 0.046, 0.06, { p: [0, 0.29, 0] }), skin),
-      P(cyl(0.06, 0.082, 0.035, { p: [0, 0.268, 0] }), shade(L.shirt, 0.78)), // collar
-      ...(i % 3 === 0 ? [P(cyl(0.1215, 0.1215, 0.04, { p: [0, 0.125, 0], s: [1, 1, 0.83] }), "#fff3d6")] : []), // chest stripe
-    ]),
-  );
+
+  // ---- upper body
+  r.spine.position.y = 0.42;
+  const sando = L.top === "sando";
+  const body: Part[] = [
+    P(pill(0.121, 0.1, { p: [0, 0.14, 0], s: [1, 1, 0.82] }), tc),
+    P(cyl(0.12, sando ? 0.136 : 0.15, 0.1, { p: [0, 0.015, 0], s: [1, 1, 0.86] }), tc), // the shirt hangs loose over the shorts
+    P(cyl(0.044, 0.048, 0.07, { p: [0, 0.29, 0] }), skin),
+  ];
+  const F = 0.1; // how far forward the chest is
+  switch (L.top) {
+    case "shirt": // half-shirt: collar, button strip, three buttons, a pocket
+    case "uniform": {
+      const dark = L.top === "uniform" ? shade(tc, 0.86) : shade(tc, 0.76);
+      body.push(P(cyl(0.062, 0.088, 0.04, { p: [0, 0.268, 0] }), dark), P(box(0.03, 0.2, 0.012, { p: [0, 0.14, F + 0.001] }, 0.005), dark), P(box(0.055, 0.05, 0.012, { p: [0.062, 0.175, F - 0.008], r: [0, 0.35, 0] }, 0.005), dark));
+      if (L.extra === "tie") body.push(P(box(0.036, 0.034, 0.02, { p: [0, 0.238, F + 0.004] }, 0.008), trim), P(box(0.03, 0.13, 0.014, { p: [0, 0.165, F + 0.008] }, 0.006), trim), P(ball(0.016, { p: [0.062, 0.18, F + 0.001], s: [1, 1, 0.5] }), trim));
+      else for (const by of [0.2, 0.14, 0.08]) body.push(P(ball(0.012, { p: [0, by, F + 0.008], s: [1, 1, 0.6] }), trim));
+      break;
+    }
+    case "frock": // round white collar, a sash, dots
+      body.push(P(ball(0.06, { p: [0.045, 0.262, 0.045], s: [1, 0.35, 1] }), CREAM), P(ball(0.06, { p: [-0.045, 0.262, 0.045], s: [1, 0.35, 1] }), CREAM), P(cyl(0.126, 0.132, 0.03, { p: [0, 0.03, 0], s: [1, 1, 0.86] }), trim));
+      for (const [dx, dy] of [[0.055, 0.19], [-0.05, 0.16], [0.02, 0.11], [-0.07, 0.095], [0.075, 0.1]]) body.push(P(ball(0.017, { p: [dx, dy, F - Math.abs(dx) * 0.25], s: [1, 1, 0.45] }), trim));
+      break;
+    case "sando": // sleeveless vest: bare shoulders, a scooped neck, piping
+      body.push(P(ball(0.082, { p: [0, 0.252, 0.022], s: [1.25, 0.5, 0.95] }), skin), P(cyl(0.1, 0.106, 0.014, { p: [0, 0.228, 0.012], s: [1, 1, 0.84] }), trim));
+      if (L.wide > 1.1) body.push(P(ball(0.122, { p: [0, 0.07, 0.03], s: [1.04, 0.92, 0.92] }), tc)); // the belly
+      break;
+    case "panjabi": // band collar and an embroidered strip down the chest
+      body.push(P(cyl(0.056, 0.064, 0.04, { p: [0, 0.272, 0] }), trim), P(box(0.036, 0.15, 0.012, { p: [0, 0.175, F + 0.001] }, 0.005), trim));
+      for (const by of [0.23, 0.185, 0.14]) body.push(P(ball(0.011, { p: [0, by, F + 0.008], s: [1, 1, 0.6] }), "#ffd53d"));
+      break;
+  }
+  if (L.extra === "amulet") body.push(P(cyl(0.07, 0.074, 0.012, { p: [0, 0.258, 0.008], r: [0.25, 0, 0] }), "#1c1512"), P(box(0.03, 0.042, 0.022, { p: [0, 0.2, F + 0.012] }, 0.008), "#cfd2da"));
+  r.spine.add(made(body));
+
+  // ---- head
   r.head.position.set(0, 0.3, 0);
   r.head.add(
     made([
-      P(ball(0.185, { p: [0, 0.165, 0], s: [1, 0.94, 0.97] }, 26), skin),
-      P(ball(0.042, { p: [0.178, 0.145, 0], s: [0.6, 1, 0.8] }), skin),
-      P(ball(0.042, { p: [-0.178, 0.145, 0], s: [0.6, 1, 0.8] }), skin),
-      P(ball(0.021, { p: [0, 0.132, 0.181] }), shade(skin, 0.86)),
-      ...hairParts(L.hair, L.hairCol),
+      P(ball(HEAD_R, { p: [0, HEAD_Y, 0], s: [1, 0.94, 0.97] }, 26), skin),
+      P(ball(0.046, { p: [HEAD_R - 0.006, HEAD_Y - 0.02, 0], s: [0.6, 1, 0.8] }), skin),
+      P(ball(0.046, { p: [-HEAD_R + 0.006, HEAD_Y - 0.02, 0], s: [0.6, 1, 0.8] }), skin),
+      P(ball(0.022, { p: [0, HEAD_Y - 0.034, HEAD_R - 0.004] }), shade(skin, 0.86)),
+      ...(L.head === "cap" || L.head === "tupi" ? [P(dome(HEAD_R + 0.008, 1.5, { p: [0, HEAD_Y, 0], r: [-0.62, 0, 0] }), L.hairCol)] : hairParts(L.hair, L.hairCol)),
+      ...(L.hair === "braids" && (L.head === "cap" || L.head === "tupi") ? hairParts("braids", L.hairCol).slice(2) : []),
+      ...headwear(L.head, KID_COLORS[i]),
     ]),
   );
-  r.addFace(0.1875, 0.165, 0.94, 0.97);
+  r.addFace(HEAD_R + 0.0025, HEAD_Y, 0.94, 0.97);
+  r.head.scale.set(Math.pow(L.wide, -0.6), Math.pow(L.tall, -0.6), Math.pow(L.wide, -0.6)); // a wide kid does not get a pancake head
+
+  // ---- arms
   for (const side of [1, -1]) {
     const arm = side > 0 ? r.armL : r.armR;
     const elb = side > 0 ? r.elbL : r.elbR;
-    arm.position.set(0.137 * side, 0.25, 0);
-    arm.add(made([P(pill(0.04, 0.075, { p: [0, -0.07, 0] }), skin), P(pill(L.sleeves ? 0.054 : 0.046, 0.03, { p: [0, -0.022, 0] }), L.sleeves ? L.shirt : skin)]));
+    const long = L.top === "panjabi";
+    arm.position.set(0.14 * side, 0.25, 0);
+    const er = long ? 0.042 : 0.037; // elbow
+    const up: Part[] = [P(cyl(er + 0.006, er, 0.14, { p: [0, -0.07, 0] }), long ? tc : skin), P(ball(er + 0.006, { p: [0, 0, 0] }), long || !sando ? tc : skin), P(ball(er, { p: [0, -0.14, 0] }), long ? tc : skin)];
+    if (L.top === "frock") up.push(P(ball(0.066, { p: [0, -0.012, 0], s: [1, 0.85, 1] }), tc), P(cyl(0.05, 0.05, 0.016, { p: [0, -0.058, 0] }), trim));
+    else if (!sando && !long) up.push(P(pill(0.056, 0.03, { p: [0, -0.022, 0] }), tc), P(cyl(0.058, 0.058, 0.016, { p: [0, -0.066, 0] }), shade(tc, L.top === "uniform" ? 0.86 : 0.76)));
+    arm.add(made(up));
     elb.position.y = -0.14;
-    elb.add(made([P(pill(0.036, 0.065, { p: [0, -0.06, 0] }), skin), P(ball(0.043, { p: [0, -0.142, 0], s: [1, 1.1, 0.9] }), skin)]));
+    const low: Part[] = [P(cyl(er, er - 0.004, 0.125, { p: [0, -0.0625, 0] }), long ? tc : skin), P(ball(0.05, { p: [0, -0.146, 0], s: [1, 1.08, 0.92] }), skin)];
+    if (i === 2 && !long) low.push(P(cyl(0.042, 0.042, 0.014, { p: [0, -0.088, 0] }), "#e02d2d"), P(cyl(0.042, 0.042, 0.014, { p: [0, -0.068, 0] }), "#ffd53d")); // bangles
+    elb.add(made(low));
   }
   // gulti (slingshot) in the left hand: stands upright when the arm points forward
   const gulti = new THREE.Group();
@@ -301,7 +434,7 @@ export function poseKid(r: Rig, a: KidAnim, dt: number): void {
     p.eL = p.eR = 0.2 + 1.2 * w;
     p.aLz = p.aRz = 0.13 + br * 0.03 * (1 - w);
     p.hdZ = Math.sin(a.t * 0.9) * 0.05 * (1 - w);
-    face = w > 0.5 ? "run" : a.t % 3.4 < 0.13 ? "blink" : "idle";
+    face = a.carry >= 4 ? "cheeky" : w > 0.5 ? "run" : a.t % 3.4 < 0.13 ? "blink" : "idle";
     if (a.scared) face = "scared";
     if (a.carry > 0) {
       p.aRx = 2.5;
@@ -368,7 +501,7 @@ export function poseKid(r: Rig, a: KidAnim, dt: number): void {
       face = "run";
     }
   }
-  r.face(face, kidFace(face));
+  r.face(`${face}:${r.style}`, kidFace(face, r.style));
   r.extra.gulti.visible = a.shoot > 0.05 && !a.stun && !a.caught;
   r.extra.band.scale.y = 0.05 + 0.3 * Math.max(0, a.shoot - 0.7) * 3.3;
   const sack = r.extra.sack;

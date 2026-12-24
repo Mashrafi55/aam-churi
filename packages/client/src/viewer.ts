@@ -1,7 +1,7 @@
 // Dev page for looking at the characters close up: /viewer.html?pose=run&cam=front
 import * as THREE from "three";
 import { MANGO_LOOK, STALK_LEN, mangoGeo, peelGeo, stalkGeo } from "./mango";
-import { buildDadu, buildDog, buildGoose, buildKid, buildPotka, poseDadu, poseDog, poseKid, type DaduMove, type KidAnim } from "./models";
+import { buildDadu, buildDog, buildGoose, buildKid, buildPotka, poseDadu, poseDog, poseKid, type DaduMove, type KidAnim, type Outfit } from "./models";
 import { toon, toonMat } from "./toon";
 
 const q = new URLSearchParams(location.search);
@@ -62,7 +62,9 @@ if (pose === "mango") {
   cam.position.set(0.1, 0.95, +(q.get("d") ?? 3.6));
   cam.lookAt(0, 0.62, 0);
 }
-const kids = [0, 1, 2, 3].map((i) => buildKid(i));
+// ?looks=1 shows the player in each outfit instead of the four kids
+const looks = q.has("looks");
+const kids = looks ? (["lungi", "cap", "shades", "panjabi"] as Outfit[]).map((o) => buildKid(+(q.get("kid") ?? 0), o)) : [0, 1, 2, 3].map((i) => buildKid(i));
 kids.forEach((k, i) => (k.root.position.x = -2.6 + i * 0.9), 0);
 const dadu = buildDadu();
 dadu.root.position.x = 1.3;

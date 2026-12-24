@@ -1,7 +1,8 @@
 import { DADU, LAYOUT, MANGO_TYPES, SHAKE, stashValue, type ItemKey, type Kid, type Simulation } from "@aam/game";
 import { lang, num, t, type TKey } from "./lines.bn";
 import { MANGO_LOOK } from "./mango";
-import { POWERUPS, UPGRADES, price, type Save, type UpKey } from "./save";
+import type { Outfit } from "./models";
+import { OUTFITS, POWERUPS, UPGRADES, price, type Save, type UpKey } from "./save";
 import { KID_COLORS } from "./view";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -12,7 +13,7 @@ const SLING =
   '<svg viewBox="0 0 32 32" width="32" height="32"><g fill="none" stroke-linecap="round"><path d="M16 29V18M16 18 8 6M16 18l8-12" stroke="#2b1a0c" stroke-width="8"/><path d="M16 29V18M16 18 8 6M16 18l8-12" stroke="#a9702f" stroke-width="4.5"/><path d="M8 6q8 12 16 0" stroke="#d6352a" stroke-width="2.4"/></g><circle cx="16" cy="12" r="3.2" fill="#8c8a86" stroke="#2b1a0c" stroke-width="1.5"/></svg>';
 export const ITEM_ICON: Record<ItemKey, string> = { stones: SLING, dab: "🥥", potka: "🧨", peel: "🍌" };
 
-export type ShopTab = "ups" | "items";
+export type ShopTab = "ups" | "items" | "looks";
 
 /** The buttons, score, timer, mini-map and pop-up words: normal web elements on top of the 3D picture. */
 export class Hud {
@@ -314,7 +315,7 @@ export class Hud {
   }
 
   /** The shop: power-ups (used up) on top, upgrades (kept for ever) below. */
-  shop(save: Save, onUp: (key: UpKey) => void, onItem: (key: ItemKey) => void): void {
+  shop(save: Save, onUp: (key: UpKey) => void, onItem: (key: ItemKey) => void, onLook: (key: Outfit) => void): void {
     const items = POWERUPS.map((p) => {
       const own = save.items[p.key];
       return `<div><span class="ic">${ITEM_ICON[p.key]}</span><div><div class="nm">${t(`it${cap(p.key)}` as TKey)}${p.pack > 1 ? ` ×${num(p.pack)}` : ""}</div><div class="ds">${t(`it${cap(p.key)}D` as TKey)}</div><div class="own">${own ? `${t("have")}: ${num(own)}` : ""}</div></div><button data-item="${p.key}" ${save.coins < p.cost ? "disabled" : ""}>${num(p.cost)} ৳</button></div>`;
@@ -328,13 +329,20 @@ export class Hud {
     }).join("");
     const list = $("shopList");
     const scroll = list.closest(".screen")?.scrollTop ?? 0;
-    const tabs: [ShopTab, TKey][] = [["ups", "tabUps"], ["items", "tabItems"]];
+    const looks = OUTFITS.map((o) => {
+      const own = save.looks.includes(o.key);
+      const on = save.look === o.key;
+      const label = on ? t("takeOff") : own ? t("wear") : `${num(o.cost)} ৳`;
+      return `<div><span class="ic">${o.icon}</span><div><div class="nm">${t(`lk${cap(o.key)}` as TKey)}</div><div class="ds">${t(`lk${cap(o.key)}D` as TKey)}</div>${on ? `<div class="own">${t("wearing")}</div>` : ""}</div><button data-look="${o.key}" class="${on ? "done" : ""}" ${!own && save.coins < o.cost ? "disabled" : ""}>${label}</button></div>`;
+    }).join("");
+    const tabs: [ShopTab, TKey][] = [["ups", "tabUps"], ["items", "tabItems"], ["looks", "tabLooks"]];
     $("shopTabs").innerHTML = tabs.map(([k, label]) => `<button data-tab="${k}" class="${k === this.tab ? "on" : ""}">${t(label)}</button>`).join("");
     $("shopTabs").querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.onclick = () => {
       this.tab = b.dataset.tab as ShopTab;
-      this.shop(save, onUp, onItem);
+      this.shop(save, onUp, onItem, onLook);
     }));
-    list.innerHTML = this.tab === "ups" ? `<h3>${t("secUps")}</h3>${ups}` : `<h3>${t("secItems")}</h3>${items}`;
+    list.innerHTML = this.tab === "ups" ? `<h3>${t("secUps")}</h3>${ups}` : this.tab === "items" ? `<h3>${t("secItems")}</h3>${items}` : `<h3>${t("secLooks")}</h3>${looks}`;
+    list.querySelectorAll<HTMLButtonElement>("button[data-look]").forEach((b) => (b.onclick = () => onLook(b.dataset.look as Outfit)));
     list.querySelectorAll<HTMLButtonElement>("button[data-up]").forEach((b) => (b.onclick = () => onUp(b.dataset.up as UpKey)));
     list.querySelectorAll<HTMLButtonElement>("button[data-item]").forEach((b) => (b.onclick = () => onItem(b.dataset.item as ItemKey)));
     const scr = list.closest(".screen");

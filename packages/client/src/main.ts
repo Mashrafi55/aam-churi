@@ -3,7 +3,8 @@ import { BASE_STATS, DT, GOLDEN, MANGO_TYPES, NO_ITEMS, RivalBot, Simulation, st
 import { $, Hud, mangoUrl } from "./hud";
 import { Controls } from "./input";
 import { lang, num, pick, rankTitle, spice, t, type LineKey, type TKey } from "./lines.bn";
-import { POWERUPS, UPGRADES, loadSave, price, statsFor, storeSave, type UpKey } from "./save";
+import type { Outfit } from "./models";
+import { OUTFITS, POWERUPS, UPGRADES, loadSave, price, statsFor, storeSave, type UpKey } from "./save";
 import { Scene, type Target, type Who } from "./scene";
 import { Sfx, type SfxName } from "./sfx";
 import "./style.css";
@@ -11,7 +12,7 @@ import { S } from "./view";
 
 type Mode = "menu" | "play" | "paused" | "end";
 type ShopFrom = "menu" | "end" | "play";
-const RIVALS = ["রনি", "জুয়েল", "বল্টু"];
+const RIVALS = ["রনি", "মুন্নি", "বল্টু"];
 const sfx = new Sfx();
 const save = loadSave();
 const hud = new Hud(
@@ -115,7 +116,7 @@ function openShop(from: ShopFrom): void {
   } else $(from).classList.add("hidden");
   shopFrom = from;
   $("shop").classList.remove("hidden");
-  hud.shop(save, buyUpgrade, (key) => void buyItem(key));
+  showShop();
 }
 function closeShop(): void {
   if (!shopFrom) return;
@@ -134,7 +135,27 @@ function afterBuy(): void {
   storeSave(save);
   sfx.play("buy");
   hud.coins(save.coins);
-  if (shopFrom) hud.shop(save, buyUpgrade, (key) => void buyItem(key));
+  if (shopFrom) showShop();
+}
+const showShop = (): void => hud.shop(save, buyUpgrade, (key) => void buyItem(key), wearLook);
+/** Outfits: the first tap buys and puts it on; after that a tap puts it on or takes it off. */
+function wearLook(key: Outfit): void {
+  if (!save.looks.includes(key)) {
+    const o = OUTFITS.find((x) => x.key === key)!;
+    if (save.coins < o.cost) return;
+    save.coins -= o.cost;
+    save.looks.push(key);
+    save.look = key;
+    save.bought++;
+    sfx.play("buy");
+  } else {
+    save.look = save.look === key ? "" : key;
+    sfx.play("click");
+  }
+  storeSave(save);
+  scene.setLook(save.look);
+  hud.coins(save.coins);
+  showShop();
 }
 /** Upgrades stay for ever, and work at once even in the middle of a run. */
 function buyUpgrade(key: UpKey): boolean {
@@ -501,6 +522,7 @@ async function share(): Promise<void> {
 async function boot(): Promise<void> {
   await Promise.all([document.fonts.load('700 20px "Hind Siliguri"'), document.fonts.load('600 20px "Hind Siliguri"')]).catch(() => undefined);
   scene = new Scene($<HTMLCanvasElement>("game"), $("labels"));
+  scene.setLook(save.look);
   controls = new Controls($("stick"), $("btnAct"), $("btnSprint"));
   newSim(false);
   refreshMenu();
