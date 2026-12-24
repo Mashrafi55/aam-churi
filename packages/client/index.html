@@ -48,19 +48,32 @@
         <p class="sub" data-t="tagline"></p>
         <button id="play" class="go" data-t="play"></button>
         <button id="openShop" class="go alt"><span data-t="shop"></span> · <b class="coins"></b></button>
-        <ul class="how">
-          <li><img class="ico" data-mango="1" alt="" /><span data-t="how1"></span></li>
-          <li><img class="ico" data-mango="3" alt="" /><span data-t="how2"></span></li>
-          <li><img class="ico" data-mango="6" alt="" /><span data-t="how3"></span></li>
-        </ul>
-        <div id="book" class="book"></div>
         <div class="row">
           <button id="optSpicy" class="opt"></button>
           <button id="optSound" class="opt"></button>
           <button id="optLang" class="opt"></button>
         </div>
+        <div class="row">
+          <button id="openHow" class="opt" data-t="howTitle"></button>
+          <button id="openBook" class="opt" data-t="book"></button>
+        </div>
         <p class="best" id="best"></p>
-        <p class="keys" data-t="keys"></p>
+      </div>
+    </div>
+
+    <div id="info" class="screen hidden">
+      <div class="card">
+        <h2 id="infoTitle"></h2>
+        <div id="howBox">
+          <ul class="how">
+            <li><img class="ico" data-mango="1" alt="" /><span data-t="how1"></span></li>
+            <li><img class="ico" data-mango="3" alt="" /><span data-t="how2"></span></li>
+            <li><img class="ico" data-mango="6" alt="" /><span data-t="how3"></span></li>
+          </ul>
+          <p class="keys" data-t="keys"></p>
+        </div>
+        <div id="book" class="book"></div>
+        <button id="closeInfo" class="go" data-t="back"></button>
       </div>
     </div>
 
@@ -68,6 +81,7 @@
       <div class="card">
         <h2 data-t="shop"></h2>
         <p class="sub"><span data-t="youHave"></span> <b class="coins"></b></p>
+        <div id="shopTabs" class="tabs"></div>
         <div id="shopList" class="shoplist"></div>
         <button id="closeShop" class="go" data-t="back"></button>
       </div>
@@ -76,6 +90,7 @@
     <div id="pauseScreen" class="screen hidden">
       <div class="card small">
         <h2 data-t="paused"></h2>
+        <div id="pauseBoard" class="endboard"></div>
         <button id="resume" class="go" data-t="resume"></button>
         <button id="quit" class="opt" data-t="quit"></button>
       </div>

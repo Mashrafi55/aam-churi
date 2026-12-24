@@ -12,6 +12,8 @@ const SLING =
   '<svg viewBox="0 0 32 32" width="32" height="32"><g fill="none" stroke-linecap="round"><path d="M16 29V18M16 18 8 6M16 18l8-12" stroke="#2b1a0c" stroke-width="8"/><path d="M16 29V18M16 18 8 6M16 18l8-12" stroke="#a9702f" stroke-width="4.5"/><path d="M8 6q8 12 16 0" stroke="#d6352a" stroke-width="2.4"/></g><circle cx="16" cy="12" r="3.2" fill="#8c8a86" stroke="#2b1a0c" stroke-width="1.5"/></svg>';
 export const ITEM_ICON: Record<ItemKey, string> = { stones: SLING, dab: "🥥", potka: "🧨", peel: "🍌" };
 
+export type ShopTab = "ups" | "items";
+
 /** The buttons, score, timer, mini-map and pop-up words: normal web elements on top of the 3D picture. */
 export class Hud {
   private last = new Map<string, string>();
@@ -20,10 +22,18 @@ export class Hud {
   private map = $<HTMLCanvasElement>("map").getContext("2d")!;
   private frame = 0;
   private itemEls = new Map<ItemKey, HTMLElement>();
+  private buyEls = new Map<ItemKey, HTMLElement>();
   private upEls = new Map<UpKey, HTMLElement>();
+  private offered = new Set<UpKey>();
+  private trayT = 0;
+  private tab: ShopTab = "ups";
 
-  constructor(onItem: (key: ItemKey) => void, onUp: (key: UpKey) => void) {
-    // upgrades: always on screen, one tap buys the next level, the game keeps running
+  /**
+   * onItem: a power-up you own was tapped. onUp: an upgrade button was tapped. onBuy: something in the bag tray
+   * was tapped. onOffer: an upgrade button has just appeared because you can now pay for it.
+   */
+  constructor(onItem: (key: ItemKey) => void, onUp: (key: UpKey) => void, onBuy: (key: ItemKey) => void, private onOffer: () => void) {
+    // upgrades: a button shows up only while you can pay for it; one tap buys, the game keeps running
     $("ups").innerHTML = UPGRADES.map((u, i) => `<button class="up" data-up="${u.key}"><span class="ic">${u.icon}</span><b></b><i></i><u>${i + 5}</u></button>`).join("");
     $("ups").querySelectorAll<HTMLElement>(".up").forEach((el) => {
       const key = el.dataset.up as UpKey;
@@ -33,8 +43,12 @@ export class Hud {
         onUp(key);
       });
     });
-    $("items").innerHTML = POWERUPS.map((p, i) => `<button class="item" data-item="${p.key}"><span class="ic">${ITEM_ICON[p.key]}</span><b></b><u>${i + 1}</u></button>`).join("");
-    $("items").querySelectorAll<HTMLElement>(".item").forEach((el) => {
+    // power-ups: only the ones in your pocket are on screen. The bag opens a small tray to buy more.
+    $("items").innerHTML =
+      `<button class="item bag" id="bag"><span class="ic">🎒</span><b>+</b></button>` +
+      POWERUPS.map((p, i) => `<button class="item" data-item="${p.key}"><span class="ic">${ITEM_ICON[p.key]}</span><b></b><u>${i + 1}</u></button>`).join("") +
+      `<div class="tray" id="tray">${POWERUPS.map((p) => `<button class="buy" data-buy="${p.key}"><span class="ic">${ITEM_ICON[p.key]}</span><b>${num(p.cost)}৳</b></button>`).join("")}</div>`;
+    $("items").querySelectorAll<HTMLElement>(".item[data-item]").forEach((el) => {
       const key = el.dataset.item as ItemKey;
       this.itemEls.set(key, el);
       el.addEventListener("pointerdown", (e) => {
@@ -42,7 +56,27 @@ export class Hud {
         onItem(key);
       });
     });
+    $("tray").querySelectorAll<HTMLElement>(".buy").forEach((el) => {
+      const key = el.dataset.buy as ItemKey;
+      this.buyEls.set(key, el);
+      el.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        this.trayT = performance.now() + 4000;
+        onBuy(key);
+      });
+    });
+    $("bag").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      this.tray(!$("tray").classList.contains("open"));
+    });
     this.applyText();
+  }
+
+  /** Open or close the little buying tray next to the bag. It shuts by itself after a few seconds. */
+  tray(open: boolean): void {
+    $("tray").classList.toggle("open", open);
+    $("bag").classList.toggle("on", open);
+    this.trayT = open ? performance.now() + 4000 : 0;
   }
 
   /** Fill in every label in the current language. */
@@ -55,7 +89,7 @@ export class Hud {
 
   show(on: boolean): void {
     $("hud").classList.toggle("hidden", !on);
-    if (!on) (this.tip(null), this.vignette(0));
+    if (!on) (this.tip(null), this.vignette(0), this.tray(false), this.offered.clear());
   }
 
   /** How many mangoes fit in the bundle this run. */
@@ -129,8 +163,12 @@ export class Hud {
       el.parentElement!.className = `anger panel l${v}`;
     });
     this.set("heat", String(Math.round(Math.min(1, sim.heat / 3) * 50)), (el, v) => (el.style.width = `${+v * 2}%`));
+    // just your place, and the kid to beat (or the one chasing you when you are first)
     this.set("board", sim.ranking().map((k) => `${k.id}:${stashValue(k)}`).join(), (el) => {
-      el.innerHTML = sim.ranking().map((k) => `<div class="${k.id === me.id ? "me" : ""}"><i style="background:${KID_COLORS[k.id]}"></i>${k.name}<b>${num(stashValue(k))}</b></div>`).join("");
+      const rank = sim.ranking();
+      const place = rank.indexOf(me);
+      const other = rank[place === 0 ? 1 : place - 1];
+      el.innerHTML = `<b class="pl">${place === 0 ? "👑" : ""}${num(place + 1)}<small>/${num(rank.length)}</small></b><i style="background:${KID_COLORS[other.id]}"></i><span>${other.name}</span><b>${num(stashValue(other))}</b>`;
     });
     // the big button says what it will do right here
     const ctx = sim.context(me);
@@ -153,25 +191,34 @@ export class Hud {
       const el = this.itemEls.get(p.key)!;
       if (this.last.get(`item.${p.key}`) === state) continue;
       this.last.set(`item.${p.key}`, state);
-      el.classList.toggle("buy", n === 0);
-      el.classList.toggle("poor", n === 0 && coins < p.cost);
+      el.classList.toggle("own", n > 0 || on);
       el.classList.toggle("on", on);
-      el.querySelector("b")!.textContent = n > 0 ? num(n) : `${num(p.cost)}৳`;
+      el.querySelector("b")!.textContent = num(n);
+      this.buyEls.get(p.key)!.classList.toggle("poor", coins < p.cost);
     }
+    if (this.trayT && performance.now() > this.trayT) this.tray(false);
     // upgrades: the level you have, and what the next one costs (lit up when you can pay)
+    // at most three at a time (the cheapest), so the corner never fills up
+    const offer = UPGRADES.filter((u) => save.up[u.key] < u.max && coins >= price(u, save.up[u.key]))
+      .sort((a, b) => price(a, save.up[a.key]) - price(b, save.up[b.key]))
+      .slice(0, 3)
+      .map((u) => u.key);
+    let fresh = false;
     for (const u of UPGRADES) {
       const lv = save.up[u.key];
-      const full = lv >= u.max;
-      const cost = price(u, lv);
-      const state = `${lv}:${full}:${coins >= cost}`;
+      const can = offer.includes(u.key);
+      if (can && !this.offered.has(u.key)) fresh = true;
+      if (can) this.offered.add(u.key);
+      else this.offered.delete(u.key);
+      const state = `${lv}:${can}`;
       if (this.last.get(`up.${u.key}`) === state) continue;
       this.last.set(`up.${u.key}`, state);
       const el = this.upEls.get(u.key)!;
-      el.classList.toggle("can", !full && coins >= cost);
-      el.classList.toggle("max", full);
-      el.querySelector("b")!.textContent = full ? "✓" : `${num(cost)}৳`;
+      el.classList.toggle("can", can);
+      el.querySelector("b")!.textContent = `${num(price(u, lv))}৳`;
       el.querySelector("i")!.textContent = lv > 0 ? num(lv) : "";
     }
+    if (fresh) this.onOffer();
     if (this.frame++ % 2 === 0) this.drawMap(sim, me);
   }
 
@@ -262,8 +309,8 @@ export class Hud {
     $(id).innerHTML = MANGO_TYPES.map((m, i) => `<div class="${counts[i] ? "" : "none"}"><img src="${mangoUrl(i)}" alt="" />${names ? (lang.en ? m.en : m.bn) : ""}<b>${counts[i] ? num(counts[i]) : "–"}</b></div>`).join("");
   }
 
-  endBoard(sim: Simulation, me: Kid): void {
-    $("endBoard").innerHTML = sim.ranking().map((k, i) => `<div class="${k.id === me.id ? "me" : ""}">${num(i + 1)}<i style="background:${KID_COLORS[k.id]}"></i>${k.name}<b>${num(stashValue(k))}</b></div>`).join("");
+  endBoard(sim: Simulation, me: Kid, id = "endBoard"): void {
+    $(id).innerHTML = sim.ranking().map((k, i) => `<div class="${k.id === me.id ? "me" : ""}">${num(i + 1)}<i style="background:${KID_COLORS[k.id]}"></i>${k.name}<b>${num(stashValue(k))}</b></div>`).join("");
   }
 
   /** The shop: power-ups (used up) on top, upgrades (kept for ever) below. */
@@ -281,7 +328,13 @@ export class Hud {
     }).join("");
     const list = $("shopList");
     const scroll = list.closest(".screen")?.scrollTop ?? 0;
-    list.innerHTML = `<h3>${t("secItems")}</h3>${items}<h3>${t("secUps")}</h3>${ups}`;
+    const tabs: [ShopTab, TKey][] = [["ups", "tabUps"], ["items", "tabItems"]];
+    $("shopTabs").innerHTML = tabs.map(([k, label]) => `<button data-tab="${k}" class="${k === this.tab ? "on" : ""}">${t(label)}</button>`).join("");
+    $("shopTabs").querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.onclick = () => {
+      this.tab = b.dataset.tab as ShopTab;
+      this.shop(save, onUp, onItem);
+    }));
+    list.innerHTML = this.tab === "ups" ? `<h3>${t("secUps")}</h3>${ups}` : `<h3>${t("secItems")}</h3>${items}`;
     list.querySelectorAll<HTMLButtonElement>("button[data-up]").forEach((b) => (b.onclick = () => onUp(b.dataset.up as UpKey)));
     list.querySelectorAll<HTMLButtonElement>("button[data-item]").forEach((b) => (b.onclick = () => onItem(b.dataset.item as ItemKey)));
     const scr = list.closest(".screen");

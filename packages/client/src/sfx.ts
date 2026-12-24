@@ -2,7 +2,7 @@
  * Sounds. Effects are made in code with the Web Audio API (an oscillator = a pure tone, noise = hiss),
  * so there is nothing to download. Music loops are .ogg files made by art/make_music.py.
  */
-export type SfxName = "pick" | "drop" | "stash" | "steal" | "bonk" | "wake" | "caught" | "bark" | "golden" | "tick" | "over" | "robbed" | "click" | "safe" | "twang" | "leaves" | "whiff" | "clang" | "honk" | "angrier" | "calmer" | "buy" | "spot" | "yelp" | "nope" | "shake" | "bang" | "slip" | "gulp" | "fuse";
+export type SfxName = "pick" | "drop" | "stash" | "steal" | "bonk" | "wake" | "caught" | "bark" | "golden" | "tick" | "over" | "robbed" | "click" | "safe" | "twang" | "leaves" | "whiff" | "clang" | "honk" | "angrier" | "calmer" | "buy" | "spot" | "yelp" | "nope" | "shake" | "bang" | "slip" | "gulp" | "fuse" | "offer";
 
 export class Sfx {
   private ctx: AudioContext | null = null;
@@ -234,6 +234,10 @@ export class Sfx {
         break;
       case "click":
         this.tone(660, 880, 0.05, "triangle", 0.2 * v);
+        break;
+      case "offer": // "you can buy something now": two soft rising blips
+        this.tone(988, 1175, 0.07, "sine", 0.2 * v);
+        this.tone(1319, 1568, 0.1, "sine", 0.2 * v, 0.08);
         break;
     }
   }

@@ -14,7 +14,12 @@ type ShopFrom = "menu" | "end" | "play";
 const RIVALS = ["রনি", "জুয়েল", "বল্টু"];
 const sfx = new Sfx();
 const save = loadSave();
-const hud = new Hud((key) => useItem(key), (key) => upgradeNow(key));
+const hud = new Hud(
+  (key) => useItem(key),
+  (key) => upgradeNow(key),
+  (key) => buyNow(key),
+  () => mode === "play" && sfx.play("offer"),
+);
 let scene: Scene;
 let controls: Controls;
 let sim: Simulation;
@@ -74,6 +79,8 @@ function setMode(m: Mode): void {
   shopFrom = null;
   $("menu").classList.toggle("hidden", m !== "menu");
   $("pauseScreen").classList.toggle("hidden", m !== "paused");
+  $("info").classList.add("hidden");
+  if (m === "paused") hud.endBoard(sim, sim.kids[0], "pauseBoard");
   $("end").classList.toggle("hidden", m !== "end");
   $("shop").classList.add("hidden");
   hud.show(m === "play" || m === "paused");
@@ -189,6 +196,17 @@ function useItem(key: ItemKey): void {
       if (once("noaim", 2)) hud.popup(pick("pNoAim"));
     } else if (me.shootCd === 0) pendingShot = { kind: target.kind, id: target.id };
   } else if (!(key === "dab" && me.boostT > 0)) pendingUse = key;
+}
+/** A button in the bag tray: buy one more, whatever is already in the pocket. The game keeps running. */
+function buyNow(key: ItemKey): void {
+  if (mode !== "play") return;
+  if (buyItem(key)) {
+    hud.bumpItem(key);
+    if (once("bought", 2)) hud.popup(pick("pBuy"), "good");
+  } else {
+    sfx.play("nope");
+    if (once("poor", 2)) hud.popup(pick("pPoor"), "bad");
+  }
 }
 /** The pocket in the save follows the pocket in the game. */
 function syncPocket(): void {
@@ -491,6 +509,21 @@ async function boot(): Promise<void> {
   $("endShop").onclick = () => openShop("end");
   $("wallet").onclick = () => mode === "play" && openShop("play");
   $("closeShop").onclick = closeShop;
+  const info = (what: "how" | "book"): void => {
+    sfx.unlock();
+    sfx.play("click");
+    $("infoTitle").textContent = t(what === "how" ? "howTitle" : "book");
+    $("howBox").classList.toggle("hidden", what !== "how");
+    $("book").classList.toggle("hidden", what !== "book");
+    $("menu").classList.add("hidden");
+    $("info").classList.remove("hidden");
+  };
+  $("openHow").onclick = () => info("how");
+  $("openBook").onclick = () => info("book");
+  $("closeInfo").onclick = () => {
+    $("info").classList.add("hidden");
+    $("menu").classList.remove("hidden");
+  };
   $("btnPause").onclick = () => mode === "play" && setMode("paused");
   $("resume").onclick = () => setMode("play");
   $("quit").onclick = toMenu;
