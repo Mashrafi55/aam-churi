@@ -1,13 +1,13 @@
-import { DADU, GULTI, KID, LAYOUT, MANGO_TYPES, GOLDEN, SHAKE, TICKS, roofPoint, ROOF_Z, stashCount, stashValue, type Ev, type Shot, type Simulation } from "@aam/game";
-import { num } from "./lines.bn";
+import { DADU, EVENTS, GULTI, KID, LAYOUT, MANGO_TYPES, GOLDEN, SHAKE, TICKS, roofPoint, ROOF_Z, stashCount, stashValue, type Ev, type Shot, type Simulation } from "@aam/game";
+import { num, t as tr } from "./lines.bn";
 import * as THREE from "three";
 import { MANGO_LOOK, STALK_LEN, mangoGeo, mangoHalf, peelGeo, stalkGeo } from "./mango";
-import { Rig, buildDadu, buildDog, buildGoose, buildKid, buildPotka, buildSandal, buildStone, poseDadu, poseDog, poseKid, type DaduMove, type DogRig, type KidAnim, type Outfit } from "./models";
+import { Rig, buildDadi, buildDadu, buildDog, buildGoose, buildHawker, buildKid, buildPotka, buildSandal, buildStone, poseDadi, poseDadu, poseDog, poseHawker, poseKid, type DaduMove, type DogRig, type KidAnim, type Outfit } from "./models";
 import { VERT, outlineMat, toon, toonMat } from "./toon";
 import { KID_COLORS, S } from "./view";
 import { CROWN, SKY_LOW, buildWorld, type World } from "./world3d";
 
-export type Who = number | "dadu" | "dog";
+export type Who = number | "dadu" | "dog" | "hawker" | "dadi";
 export interface Target {
   kind: Shot["kind"];
   id: number;
@@ -77,6 +77,22 @@ interface Floater {
   until: number;
 }
 
+/** A small picture of slanting rain that repeats; the style sheet slides it down the screen. */
+function rainTile(): string {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const x = c.getContext("2d")!;
+  x.strokeStyle = "rgba(225,238,255,0.6)";
+  x.lineWidth = 1.5;
+  x.lineCap = "round";
+  for (let i = 0; i < 13; i++) {
+    const px = (i * 53) % 128;
+    const py = (i * 89) % 128;
+    for (const ox of [-128, 0, 128]) for (const oy of [-128, 0, 128]) (x.beginPath(), x.moveTo(px + ox, py + oy), x.lineTo(px + ox - 9, py + oy + 18), x.stroke());
+  }
+  return c.toDataURL();
+}
+
 export class Scene {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -96,6 +112,21 @@ export class Scene {
   private guardLv = -1;
   private gooseT = 0;
   private alarmT = 0; // seconds the "thief at your basket" warning has left
+  private hawker = buildHawker();
+  private hawkerRot = 0;
+  private hawkerPhase = 0;
+  private dealRing: THREE.Mesh;
+  private dadi = buildDadi();
+  private dadiOn = false;
+  private dadiShow = 0;
+  private ripeRing: THREE.Mesh;
+  private ripeTag: HTMLElement;
+  private storm = 0; // how dark and windy it is right now, 0..1
+  private stormShown = -1;
+  private wind = 0; // sideways push on flying leaves, m/s
+  private stormEl: HTMLElement;
+  private boltEl: HTMLElement;
+  private hemi = new THREE.HemisphereLight("#d6ecff", "#86a85a", 1.55);
   private mangoes: THREE.InstancedMesh[] = []; // one batch per kind of mango
   private mangoInk: THREE.InstancedMesh[] = [];
   private mangoN: number[] = [];
@@ -160,7 +191,12 @@ export class Scene {
     Object.assign(this.sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 5, far: 80 });
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
-    this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#d6ecff", "#86a85a", 1.55));
+    this.scene.add(this.sun, this.sun.target, this.hemi);
+    // the storm: a dark sheet with rain over the picture, and a white sheet for lightning
+    this.stormEl = this.el("storm");
+    this.stormEl.style.backgroundImage = `url(${rainTile()})`;
+    this.boltEl = this.el("bolt");
+    this.stormEl.style.display = this.boltEl.style.display = "";
 
     for (let i = 0; i < 4; i++) {
       const rig = buildKid(i);
@@ -178,6 +214,22 @@ export class Scene {
       return el;
     });
     this.scene.add(this.dadu.root, this.dog.root);
+    // visitors: the hawker walks in; dadi stands by the door when she calls dadu
+    this.hawker.root.visible = this.dadi.root.visible = false;
+    this.dadi.root.position.set((LAYOUT.house.x + LAYOUT.house.w / 2 + 40) * S, 0, (LAYOUT.house.y + LAYOUT.house.h + 14) * S);
+    this.scene.add(this.hawker.root, this.dadi.root);
+    const ring = (inner: number, outer: number, color: string): THREE.Mesh => {
+      const m = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = 0.06;
+      m.renderOrder = 1;
+      m.visible = false;
+      this.scene.add(m);
+      return m;
+    };
+    this.dealRing = ring(EVENTS.hawkerRange * S - 0.1, EVENTS.hawkerRange * S, "#39d98a"); // step inside to deal with the hawker
+    this.ripeRing = ring(1.3, 1.6, "#ffb400");
+    this.ripeTag = this.el("tag ripe");
     this.xray(this.kids[0].rig.root, KID_COLORS[0]);
     this.xray(this.dadu.root, "#b3261c");
 
@@ -242,7 +294,7 @@ export class Scene {
 
     this.reticle = this.el("reticle");
     this.reticle.innerHTML = "<i></i><span></span>";
-    for (const k of ["home", "dadu", "gold"]) {
+    for (const k of ["home", "dadu", "gold", "ripe", "hawker"]) {
       this.marks[k] = this.el(`mark ${k}`);
       this.marks[k].innerHTML = "<b></b><i></i>";
     }
@@ -307,6 +359,9 @@ export class Scene {
     this.bubbles.length = this.floaters.length = 0;
     this.landed.clear();
     this.swing.fill(0);
+    this.dadiOn = false;
+    this.dadiShow = 0;
+    this.storm = 0;
     sim.trees.forEach((t, i) => ((this.fruitSeen[i] = t.fruit), this.born[i].fill(-9)));
     this.camReady = false;
     this.lead.set(0, 0);
@@ -442,6 +497,8 @@ export class Scene {
   private whoPos(sim: Simulation, who: Who, out: THREE.Vector3): THREE.Vector3 {
     if (who === "dadu") return out.set(this.dadu.root.position.x, sim.daduAwake ? 2.05 : 1.25, this.dadu.root.position.z - (sim.daduAwake ? 0 : 0));
     if (who === "dog") return out.set(this.dog.root.position.x, 0.85, this.dog.root.position.z);
+    if (who === "hawker") return out.set(this.hawker.root.position.x, 2.45, this.hawker.root.position.z);
+    if (who === "dadi") return out.set(this.dadi.root.position.x, 1.95, this.dadi.root.position.z);
     const r = this.kids[who].rig.root.position;
     return out.set(r.x, 1.38, r.z);
   }
@@ -510,7 +567,7 @@ export class Scene {
       p.z += p.vz * dt;
       if (p.flat < 1) {
         // leaves flutter instead of dropping straight
-        p.vx *= 1 - dt * 1.5;
+        p.vx = (p.vx + this.wind * dt) * (1 - dt * 1.5);
         p.vz *= 1 - dt * 1.5;
         p.vy = Math.max(p.vy, -1.1);
         p.x += Math.sin(p.life * 7 + p.spin) * dt * 0.5;
@@ -573,7 +630,7 @@ export class Scene {
         break;
       case "stash":
         this.kids[ev.kid].anim.cheer = 1;
-        this.float(`+${ev.value}`, sim.kids[ev.kid].home.x, sim.kids[ev.kid].home.y, 1.3, ev.kid === 0 ? "good" : "");
+        this.float(`+${ev.value}${ev.bonus > 0 ? " 🔥" : ""}`, sim.kids[ev.kid].home.x, sim.kids[ev.kid].home.y, 1.3, ev.kid === 0 ? "good" : "");
         this.puff(sim.kids[ev.kid].home.x * S, 0.5, sim.kids[ev.kid].home.y * S, 8, "#ffe14d", { speed: 1.5, up: 2, size: 0.05 });
         break;
       case "steal":
@@ -581,6 +638,25 @@ export class Scene {
         break;
       case "thief":
         if (ev.owner === 0) this.alarmT = 3;
+        break;
+      case "stormWarn":
+        this.bolt();
+        break;
+      case "storm":
+        if (ev.on) (this.bolt(), this.shake(0.5));
+        break;
+      case "ripe":
+        if (ev.tree >= 0) this.puff(sim.trees[ev.tree].x * S, 3.0, sim.trees[ev.tree].y * S + 1, 24, "#ffb400", { speed: 2, up: 2.5, size: 0.07, life: 0.9, grav: 1 });
+        break;
+      case "sold": {
+        const k = sim.kids[ev.kid];
+        this.kids[ev.kid].anim.cheer = 1;
+        this.float(`+${ev.value}৳`, k.x, k.y, 1.7, ev.kid === 0 ? "good" : "");
+        this.puff(k.x * S, 1.0, k.y * S, 10, "#ffe14d", { speed: 1.5, up: 2, size: 0.05 });
+        break;
+      }
+      case "dadi":
+        this.dadiOn = ev.on;
         break;
       case "zap":
         if (ev.how === "push") this.kids[ev.by].anim.punch = 1;
@@ -646,6 +722,8 @@ export class Scene {
     this.syncKids(sim, alpha, dt, o);
     this.syncDadu(sim, alpha, dt);
     this.syncDog(sim, alpha, dt);
+    this.syncVisitors(sim, alpha, dt);
+    this.syncWeather(sim, dt);
     this.syncWorld(sim, dt, o);
     this.syncMangoes(sim, alpha);
     this.syncStones(sim, alpha);
@@ -713,8 +791,8 @@ export class Scene {
     a.level = sim.level;
     a.stateT = d.t / TICKS;
     a.throwT = Math.max(0, a.throwT - dt * 3);
-    const moves: Record<string, DaduMove> = { sleep: "sleep", wake: "wake", patrol: "walk", return: "walk", search: "walk", look: "look", chase: "chase", shout: "shout", scold: "scold", pant: "pant", ouch: "ouch", slip: "slip" };
-    a.move = moves[d.state];
+    const moves: Record<string, DaduMove> = { sleep: "sleep", wake: "wake", patrol: "walk", return: "walk", search: "walk", look: "look", chase: "chase", shout: "shout", scold: "scold", pant: "pant", ouch: "ouch", slip: "slip", lunch: "walk" };
+    a.move = d.state === "lunch" && d.lookT > 0 ? "eat" : moves[d.state];
     const root = this.dadu.root;
     if (d.state === "sleep") {
       // lying on the bed, head on the pillow
@@ -731,7 +809,7 @@ export class Scene {
     }
     poseDadu(this.dadu, a, dt);
     // the fan showing where he looks
-    const show = d.state !== "sleep" && d.state !== "wake" && d.state !== "scold" && d.state !== "pant" && d.state !== "slip";
+    const show = d.state !== "sleep" && d.state !== "wake" && d.state !== "scold" && d.state !== "pant" && d.state !== "slip" && d.state !== "lunch";
     this.cone.visible = show;
     if (show) {
       this.cone.position.set(x * S, 0, y * S);
@@ -746,6 +824,75 @@ export class Scene {
     }
     // snoring
     if (d.state === "sleep" && Math.floor(this.t / 1.6) !== Math.floor((this.t - dt) / 1.6)) this.float("Z", LAYOUT.chouki.x - 40, LAYOUT.chouki.y, 1.0, "zzz");
+    // lunch
+    if (a.move === "eat" && Math.floor(this.t / 1.3) !== Math.floor((this.t - dt) / 1.3)) this.float("🍚", d.x, d.y, 2.2, "zzz");
+  }
+
+  /** The hawker walking through, and dadi at the door. */
+  private syncVisitors(sim: Simulation, alpha: number, dt: number): void {
+    const h = sim.hawker;
+    const on = h.state !== "away";
+    this.hawker.root.visible = this.dealRing.visible = on;
+    if (on) {
+      const x = lerp(h.px, h.x, alpha);
+      const y = lerp(h.py, h.y, alpha);
+      const speed = Math.hypot(h.x - h.px, h.y - h.py) * TICKS;
+      this.hawkerPhase += (dt * speed * Math.PI * 2) / 150;
+      // standing still, he turns to face you
+      const want = h.state === "stand" ? Math.atan2(sim.kids[0].x - h.x, sim.kids[0].y - h.y) : Math.PI / 2 - h.dir;
+      this.hawkerRot += angleDiff(want, this.hawkerRot) * Math.min(1, dt * 8);
+      this.hawker.root.position.set(x * S, 0, y * S);
+      this.hawker.root.rotation.y = this.hawkerRot;
+      poseHawker(this.hawker, this.t, this.hawkerPhase, speed, dt);
+      this.dealRing.position.set(x * S, 0.06, y * S);
+      (this.dealRing.material as THREE.MeshBasicMaterial).opacity = 0.45 + Math.sin(this.t * 5) * 0.2;
+    }
+    this.dadiShow += ((this.dadiOn ? 1 : 0) - this.dadiShow) * Math.min(1, dt * 8);
+    this.dadi.root.visible = this.dadiShow > 0.02;
+    if (this.dadi.root.visible) {
+      this.dadi.root.scale.setScalar(this.dadiShow);
+      poseDadi(this.dadi, this.t, dt);
+    }
+  }
+
+  /** The storm (dark, rain, wind in the trees) and the glow round the ripe tree. */
+  private syncWeather(sim: Simulation, dt: number): void {
+    const st = sim.storm;
+    const want = st.left > 0 ? 1 : st.warn > 0 ? 0.55 : 0;
+    this.storm = dt > 0 ? this.storm + (want - this.storm) * Math.min(1, dt * (want > this.storm ? 1.8 : 0.9)) : this.storm;
+    const a = Math.round(this.storm * 100) / 100;
+    if (a !== this.stormShown) {
+      this.stormShown = a;
+      this.sun.intensity = 2.5 * (1 - a * 0.5);
+      this.hemi.intensity = 1.55 * (1 - a * 0.35);
+      this.stormEl.style.opacity = String(a);
+      this.stormEl.classList.toggle("rain", st.left > 0);
+    }
+    this.wind = st.left > 0 ? 5 : 0;
+    if (st.left > 0 && dt > 0) {
+      // every tree thrashes about and loses leaves, which fly off with the wind
+      for (let i = 0; i < this.swing.length; i++) this.swing[i] = Math.max(this.swing[i], 0.45 + Math.sin(this.t * 3 + i) * 0.2);
+      if (Math.random() < dt * 16) {
+        const t = sim.trees[Math.floor(Math.random() * sim.trees.length)];
+        this.leaves(t.x * S, 2.2 + Math.random() * 1.2, t.y * S, 2);
+      }
+    }
+    const ripe = sim.ripe >= 0 ? sim.trees[sim.ripe] : null;
+    this.ripeRing.visible = !!ripe;
+    if (ripe) {
+      this.ripeRing.position.set(ripe.x * S, 0.06, ripe.y * S);
+      this.ripeRing.scale.setScalar(1 + Math.sin(this.t * 6) * 0.07);
+      if (dt > 0 && Math.random() < dt * 10) this.puff(ripe.x * S + (Math.random() - 0.5) * 2.2, 2 + Math.random() * 1.5, ripe.y * S + 0.7, 1, "#ffcf33", { speed: 0.3, up: 0.6, size: 0.05, life: 0.7, grav: -0.6 });
+    }
+    // ripe mangoes lying on the ground twinkle, so you know which ones pay double
+    if (dt > 0) for (const m of sim.mangoes) if (m.ripe && Math.random() < dt * 2.5) this.puff(m.x * S, 0.3, m.y * S, 1, "#ffcf33", { speed: 0.25, up: 0.9, size: 0.04, life: 0.5, grav: -0.5 });
+  }
+
+  /** A flash of lightning. */
+  private bolt(): void {
+    this.boltEl.classList.remove("go");
+    void this.boltEl.offsetWidth; // restart the animation
+    this.boltEl.classList.add("go");
   }
 
   private syncDog(sim: Simulation, alpha: number, dt: number): void {
@@ -1011,6 +1158,16 @@ export class Scene {
     const danger = o.play && sim.daduAwake && d.state !== "scold";
     this.marks.dadu.classList.toggle("hot", d.state === "chase" && d.target === 0);
     this.mark(this.marks.dadu, danger ? this.v.set(d.x * S, 2.0, d.y * S) : null, true);
+    // the ripe tree: a tag over it with the seconds left; the ripe tree and the hawker get an arrow at the screen edge
+    const ripe = o.play && sim.ripe >= 0 ? sim.trees[sim.ripe] : null;
+    if (ripe) {
+      const left = String(Math.ceil(sim.ripeT / TICKS));
+      if (this.ripeTag.dataset.s !== left) (this.ripeTag.dataset.s = left), (this.ripeTag.textContent = `${tr("ripeTag")} · ${num(left)}`);
+      this.place(this.ripeTag, p.set(ripe.x * S, 4.5, ripe.y * S));
+    } else this.ripeTag.style.display = "none";
+    this.mark(this.marks.ripe, ripe ? this.v.set(ripe.x * S, 2.4, ripe.y * S + 1.5) : null, true);
+    const hk = sim.hawker;
+    this.mark(this.marks.hawker, o.play && hk.state !== "away" ? this.v.set(hk.x * S, 2.0, hk.y * S) : null, true);
     const gold = sim.trees.find((t) => t.golden);
     this.mark(this.marks.gold, o.play && gold ? this.v.set(gold.x * S, 2.4, gold.y * S + 1.5) : null, true);
   }

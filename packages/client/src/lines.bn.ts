@@ -80,6 +80,24 @@ const LINES = {
   pGoose: { spicy: ["তোর হাঁস চোর খেদাইছে!", "হাঁসে দিছে ঠোকর!"] },
   pGooseBack: { spicy: ["চোরের মাল ফেরত!", "আম ফিরা আইছে!"] },
   pThief: { spicy: ["চোর! চোর! তোর ঝুড়িতে!", "ওই! তোর ঝুড়িতে চোর!"] },
+  // ---- things that happen during a run
+  dadiCall: { spicy: ["ওগো শুনছো! ভাত বাড়ছি, খাইতে আহো!", "কই গেলা? ভাত ঠান্ডা হইয়া যাইতাছে!", "আম পাহারা পরে দিও, আগে খাইয়া যাও!"] },
+  daduLunch: { spicy: ["আইতাছি! আইতাছি!", "খাড়াও, আইতাছি!", "ইলিশ রানছো নি?"] },
+  daduBack: { spicy: ["পেট ভরছে! এইবার দেখি কোন বান্দর আছে!", "খাইয়া শক্তি হইছে! কই তোরা?"] },
+  daduStorm: { spicy: ["ইয়া আল্লাহ! ঝড়!", "আমার লুঙ্গি উইড়া গেল!", "আমার আম সব পইড়া যাইতাছে!"] },
+  kidStorm: { spicy: ["ঝড় আইছে! আম কুড়া!", "কালবৈশাখী! আম পড়তাছে!", "আম বৃষ্টি! আম বৃষ্টি!"] },
+  hawkerCall: { spicy: ["এই চানাচুর! ঝালমুড়ি! আচার!", "লাগবো নি ডাব? ঢিল? পটকা? অর্ধেক দাম!", "আম থাকলে দে, ভালো দাম দিমু!"] },
+  hawkerDeal: { spicy: ["নে, খাঁটি মাল!", "দাম কমাইয়া দিলাম!", "ভালো আম! নে টাকা!"] },
+  pStormWarn: { spicy: ["আকাশ কালো! কালবৈশাখী আইতাছে!"] },
+  pStorm: { spicy: ["ঝড়! আম পড়তাছে, কুড়া!"] },
+  pStormEnd: { spicy: ["ঝড় থামছে"] },
+  pRipe: { spicy: ["পাকা গাছ! দাম ডবল!"] },
+  pHawker: { spicy: ["ফেরিওয়ালা আইছে!"] },
+  pHawkerNear: { spicy: ["অর্ধেক দাম! কিন্না ল!"] },
+  pSold: { spicy: ["বেচা শেষ! নগদ টাকা!"] },
+  pDadi: { spicy: ["দাদি ডাকতাছে! দাদু খাইতে গেল!"] },
+  pDadiEnd: { spicy: ["দাদু খাইয়া ফিরছে! সাবধান!"] },
+  pStreak: { spicy: ["টানা ভরা গামছা! দাম বাড়ছে!", "জমছে! দাম বাড়ছে!"] },
   pSpotted: { spicy: ["দেইখা ফেলছে! পালা!"] },
   pLost: { spicy: ["হারায়া ফেলছে! বাঁইচা গেছস"], clean: ["হারায়া ফেলছে! বাঁইচা গেলি"] },
   pNoAim: { spicy: ["সামনে কিছু নাই"] },
@@ -100,7 +118,7 @@ export const spice = { on: localStorage.getItem("aam.spicy") !== "0" };
  * The lines that are said out loud (the rest are big words on the screen), with who says them and when.
  * The recording page lists exactly these.
  */
-export const SPOKEN: { key: LineKey; who: "dadu" | "kid"; when: [string, string] }[] = [
+export const SPOKEN: { key: LineKey; who: "dadu" | "kid" | "dadi" | "hawker"; when: [string, string] }[] = [
   { key: "daduWake", who: "dadu", when: ["দাদু জাগলে", "Dadu wakes up"] },
   { key: "daduSpot", who: "dadu", when: ["দাদু কাউরে দেখলে", "Dadu spots a kid"] },
   { key: "daduChase", who: "dadu", when: ["দাদু তাড়া করলে", "Dadu is chasing"] },
@@ -124,6 +142,13 @@ export const SPOKEN: { key: LineKey; who: "dadu" | "kid"; when: [string, string]
   { key: "pecked", who: "kid", when: ["হাঁসে ঠোকরাইলে", "Pecked by the goose"] },
   { key: "bitten", who: "kid", when: ["কুত্তায় ধরলে", "Bitten by the dog"] },
   { key: "slipped", who: "kid", when: ["খোসায় আছাড় খাইলে", "Slipping on a peel"] },
+  { key: "kidStorm", who: "kid", when: ["ঝড় উঠলে পোলাপান", "Kids when the storm hits"] },
+  { key: "daduStorm", who: "dadu", when: ["ঝড় উঠলে দাদু", "Dadu when the storm hits"] },
+  { key: "dadiCall", who: "dadi", when: ["দাদি ভাত খাইতে ডাকলে", "Dadi calls dadu to lunch"] },
+  { key: "daduLunch", who: "dadu", when: ["দাদু খাইতে যাওয়ার সময়", "Dadu goes to eat"] },
+  { key: "daduBack", who: "dadu", when: ["দাদু খাইয়া ফিরলে", "Dadu is back from lunch"] },
+  { key: "hawkerCall", who: "hawker", when: ["ফেরিওয়ালা হাঁক দিলে", "The hawker calls out"] },
+  { key: "hawkerDeal", who: "hawker", when: ["ফেরিওয়ালার লগে লেনদেন হইলে", "A deal with the hawker"] },
 ];
 
 /** A short fixed name for a line, made from its text: the sound file for it is called this. */
@@ -184,6 +209,12 @@ const T = {
   tabUps: ["উন্নতি", "Upgrades"],
   tabItems: ["পকেটের জিনিস", "Power-ups"],
   tabLooks: ["সাজ", "Outfits"],
+  how4: ["চোখ খোলা রাখ: পাকা গাছের আমে ডবল দাম, কালবৈশাখীতে সব গাছ থিকা আম পড়ে, ফেরিওয়ালার কাছে অর্ধেক দামে মাল আর হাতের আম বেশি দামে বেচা যায়, দাদি ডাকলে দাদু খাইতে যায়। ধরা না খাইয়া টানা ভরা গামছা আনলে দাম বাড়ে 🔥", "Keep your eyes open: the ripe tree pays double, the storm shakes every tree, the hawker sells at half price and pays extra for the mangoes in your hands, and when dadi calls, dadu goes to eat. Full bundles in a row without getting caught pay more 🔥"],
+  ripeTag: ["পাকা ×২", "Ripe ×2"],
+  evStormWarn: ["ঝড় আইতাছে", "Storm coming"],
+  evStorm: ["ঝড়", "Storm"],
+  evHawker: ["ফেরিওয়ালা", "Hawker"],
+  evLunch: ["দাদু খাইতাছে", "Dadu is eating"],
   secLooks: ["সাজপোশাক · একবার কিনলে সবসময় তোর", "Outfits · buy once, yours for ever"],
   wear: ["পর", "Wear"],
   takeOff: ["খুল", "Take off"],

@@ -1,6 +1,6 @@
 import { resolveCircleVsBoxes, rng, type Vec2 } from "@aam/engine";
 import { Walker, reachable } from "./nav";
-import { DADU, DOG, DT, GUARD, GULTI, HEAT, ITEMS, KID, PUSH, RUN_SECONDS, SHAKE, TICKS } from "./tuning";
+import { DADU, DOG, DT, EVENTS, GUARD, GULTI, HEAT, ITEMS, KID, PUSH, RUN_SECONDS, SHAKE, TICKS } from "./tuning";
 import { BOXES, CIRCLES, GOLDEN, LAYOUT, MANGO_TYPES, N_TYPES, canSee, inOrchard, pondPush } from "./world";
 
 /** The whole game, with no drawing in it: the same code can later run on a server for online play. */
@@ -66,6 +66,9 @@ export interface Kid extends Vec2 {
   ky: number;
   home: Vec2;
   stats: Stats;
+  streak: number; // nearly full bundles brought home in a row without being caught (each one makes bundles pay more)
+  bonus: number; // points earned on top of the mangoes in the basket: streaks, ripe mangoes, sales to the hawker
+  pending: number; // bonus riding in the bundle (ripe mangoes): banked at home, lost if dadu catches you
   lost: number; // mangoes dadu took away
   stolen: number; // mangoes taken from other hideouts
   shaken: number; // mangoes shaken or shot down
@@ -91,6 +94,7 @@ export interface Mango extends Vec2 {
   sz: number;
   tree: number; // the tree it fell from (-1 = dropped by a kid) and which of its mangoes it was
   slot: number;
+  ripe: boolean; // came off the ripe tree: pays double
 }
 
 export interface Peel extends Vec2 {
@@ -113,7 +117,16 @@ export interface Stone {
   potka: boolean; // a firecracker, not a stone
 }
 
-export type DaduState = "sleep" | "wake" | "patrol" | "look" | "chase" | "search" | "shout" | "scold" | "pant" | "return" | "ouch" | "slip";
+export type DaduState = "sleep" | "wake" | "patrol" | "look" | "chase" | "search" | "shout" | "scold" | "pant" | "return" | "ouch" | "slip" | "lunch";
+/** The hawker who walks through the para with half-price power-ups. */
+export interface Hawker extends Vec2 {
+  px: number;
+  py: number;
+  dir: number;
+  state: "away" | "walk" | "stand" | "leave";
+  t: number;
+  visit: number; // which of his visits this is
+}
 export interface Dadu extends Vec2 {
   px: number;
   py: number;
@@ -142,9 +155,16 @@ export interface Dog extends Vec2 {
 export type Ev =
   | { k: "shake"; kid: number; tree: number }
   | { k: "drop"; x: number; y: number; type: number }
-  | { k: "pick"; kid: number; type: number }
+  | { k: "pick"; kid: number; type: number; ripe: boolean }
   | { k: "full"; kid: number }
-  | { k: "stash"; kid: number; n: number; value: number }
+  | { k: "stash"; kid: number; n: number; value: number; bonus: number; streak: number } // value includes the bonus
+  | { k: "stormWarn" }
+  | { k: "storm"; on: boolean }
+  | { k: "ripe"; tree: number } // -1 = the ripe tree is over
+  | { k: "hawker"; on: boolean }
+  | { k: "bell" }
+  | { k: "sold"; kid: number; n: number; value: number }
+  | { k: "dadi"; on: boolean }
   | { k: "steal"; kid: number; from: number; type: number }
   | { k: "zap"; kid: number; by: number; how: "push" | "stone" }
   | { k: "goose"; kid: number; owner: number; back: number } // the guard pecked a thief; `back` mangoes went home
@@ -175,7 +195,8 @@ export type Ev =
   | { k: "hide"; kid: number }
   | { k: "over" };
 
-export const stashValue = (k: Kid): number => k.stash.reduce((s, n, t) => s + n * MANGO_TYPES[t].value, 0);
+/** A kid's score: the mangoes in the basket plus bonus points. */
+export const stashValue = (k: Kid): number => k.stash.reduce((s, n, t) => s + n * MANGO_TYPES[t].value, 0) + k.bonus;
 export const stashCount = (k: Kid): number => k.stash.reduce((s, n) => s + n, 0);
 /** Height of the hanging mangoes / the roof ridge, in px (the 3D view uses the same numbers). */
 export const FRUIT_Z = 155; // how high the mangoes hang, in px
@@ -200,6 +221,12 @@ export class Simulation {
   peels: Peel[] = [];
   dadu: Dadu;
   dog: Dog;
+  hawker: Hawker = { x: -200, y: -200, px: -200, py: -200, dir: 0, state: "away", t: 0, visit: 0 };
+  /** The storm: ticks of warning left, then ticks of storm left. */
+  storm = { warn: 0, left: 0 };
+  /** Which tree is ripe right now (-1 = none), and for how many more ticks. */
+  ripe = -1;
+  ripeT = 0;
   readonly bushes = LAYOUT.bushes;
   readonly patrol: Vec2[]; // dadu's round through the orchard
   private events: Ev[] = [];
@@ -210,10 +237,18 @@ export class Simulation {
   private goldenAt = 50 * TICKS;
   private calm = 0; // ticks since anything last annoyed dadu
   private roofT = -9999;
+  private hawkerWalk = new Walker();
+  private stormAt = 0;
+  private dadiAt = 0;
+  private nextRipe = EVENTS.ripeFirst * TICKS;
+  private lunchDoor = reachable({ x: LAYOUT.house.x + LAYOUT.house.w / 2, y: LAYOUT.house.y + LAYOUT.house.h + 44 });
   private bed = reachable({ x: LAYOUT.chouki.x, y: LAYOUT.chouki.y + 44 }); // where dadu stands to get into bed
 
   constructor(seed = 1, names = ["তুই", "রনি", "মুন্নি", "বল্টু"], playerStats: Stats = BASE_STATS, playerItems: Items = NO_ITEMS) {
     this.rand = rng(seed);
+    const er = rng(seed * 7 + 3); // its own dice, so adding events did not reshuffle everything else
+    this.stormAt = Math.round((EVENTS.stormFrom + er() * (EVENTS.stormTo - EVENTS.stormFrom)) * TICKS);
+    this.dadiAt = Math.round((EVENTS.dadiFrom + er() * (EVENTS.dadiTo - EVENTS.dadiFrom)) * TICKS);
     LAYOUT.hideouts.forEach((h, id) => {
       const x = h.x;
       const y = h.y + 62;
@@ -221,7 +256,7 @@ export class Simulation {
         id, name: names[id], x, y, px: x, py: y, dir: Math.PI / 2, moving: false, sprinting: false, shaking: false, effort: 0, grip: 0, pushCd: 0, boostT: 0,
         items: id === 0 ? { ...playerItems } : { ...NO_ITEMS }, carry: [], stash: new Array(N_TYPES).fill(0),
         stamina: 1, winded: false, caught: 0, stun: 0, safe: 0, hidden: false, shootCd: 0, stealT: 0, gooseT: 0, swag: [], kx: 0, ky: 0, home: { x: h.x, y: h.y },
-        stats: id === 0 ? { ...playerStats } : { ...BASE_STATS }, lost: 0, stolen: 0, shaken: 0,
+        stats: id === 0 ? { ...playerStats } : { ...BASE_STATS }, streak: 0, bonus: 0, pending: 0, lost: 0, stolen: 0, shaken: 0,
       });
     });
     this.trees = LAYOUT.trees.map((t) => {
@@ -271,6 +306,8 @@ export class Simulation {
     this.stepStones();
     this.stepPeels();
     this.stepTrees();
+    this.stepWeather();
+    this.stepHawker();
     for (const m of this.mangoes) m.age++;
     this.stepHeat();
     this.stepDadu();
@@ -304,13 +341,13 @@ export class Simulation {
     p.y = Math.max(r + 20, Math.min(LAYOUT.h - r - 20, p.y));
   }
 
-  private dropNear(x: number, y: number, type: number, rMin: number, rMax: number, sx: number, sy: number, sz: number, tree = -1, slot = 0): void {
+  private dropNear(x: number, y: number, type: number, rMin: number, rMax: number, sx: number, sy: number, sz: number, tree = -1, slot = 0, ripe = false): void {
     // mangoes shaken off a tree land on its near (south) side, where the camera can see them
     const a = tree >= 0 ? Math.PI / 2 + (this.rand() * 2 - 1) * SHAKE.dropArc : this.rand() * Math.PI * 2;
     const r = rMin + this.rand() * (rMax - rMin);
     const p = { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
     this.collide(p, 9);
-    this.mangoes.push({ id: this.nextId++, x: p.x, y: p.y, type, age: 0, sx, sy, sz, tree, slot });
+    this.mangoes.push({ id: this.nextId++, x: p.x, y: p.y, type, age: 0, sx, sy, sz, tree, slot, ripe });
     this.events.push({ k: "drop", x: p.x, y: p.y, type });
   }
 
@@ -321,7 +358,7 @@ export class Simulation {
     let slot = 6;
     if (t.golden) (t.golden = false), (type = GOLDEN);
     else slot = --t.fruit;
-    this.dropNear(t.x, t.y, type, 44, 104, t.x, t.y, FRUIT_Z, ti, slot);
+    this.dropNear(t.x, t.y, type, 44, 104, t.x, t.y, FRUIT_Z, ti, slot, ti === this.ripe);
     t.wobble = 0;
     k.shaken++;
     if (!t.outside) this.anger((HEAT.perMango + HEAT.perRareStep * Math.min(type, 5)) * (k.id === 0 ? 1 : HEAT.botShare), t);
@@ -356,7 +393,9 @@ export class Simulation {
 
   /** The kid loses up to n carried mangoes; they land on the ground around them. */
   private spill(k: Kid, n: number): void {
+    const before = k.carry.length;
     for (let i = 0; i < n && k.carry.length; i++) this.dropNear(k.x, k.y, k.carry.pop()!, 30, 64, k.x, k.y, 40);
+    if (before) k.pending = Math.round((k.pending * k.carry.length) / before); // the ripe bonus goes with what was dropped
   }
 
   private knock(k: Kid, fromX: number, fromY: number, ticks: number, speed: number): void {
@@ -462,14 +501,20 @@ export class Simulation {
         continue;
       }
       k.carry.push(m.type);
+      if (m.ripe) k.pending += Math.round(MANGO_TYPES[m.type].value * EVENTS.ripeBonus);
       this.mangoes.splice(i, 1);
-      this.events.push({ k: "pick", kid: k.id, type: m.type });
+      this.events.push({ k: "pick", kid: k.id, type: m.type, ripe: m.ripe });
     }
     // home: everything in the bundle becomes safe
     if (k.carry.length && Math.hypot(k.x - k.home.x, k.y - k.home.y) < KID.homeRadius) {
       let value = 0;
       for (const t of k.carry) (k.stash[t]++, (value += MANGO_TYPES[t].value));
-      this.events.push({ k: "stash", kid: k.id, n: k.carry.length, value });
+      // a streak makes the bundle pay more; ripe mangoes pay their extra; a nearly full bundle adds to the streak
+      const bonus = Math.round(value * EVENTS.streakStep * k.streak) + k.pending;
+      k.bonus += bonus;
+      if (k.carry.length >= Math.max(3, k.stats.cap - 1)) k.streak = Math.min(EVENTS.streakMax, k.streak + 1);
+      this.events.push({ k: "stash", kid: k.id, n: k.carry.length, value: value + bonus, bonus, streak: k.streak });
+      k.pending = 0;
       k.carry = [];
     }
     // standing in somebody else's basket ring: lift their mangoes one by one (unless their goose gets you first)
@@ -689,6 +734,7 @@ export class Simulation {
   private stepTrees(): void {
     for (const t of this.trees) {
       if (t.wobble < 99) t.wobble++;
+      if (this.storm.left > 0) t.regrow += EVENTS.stormRegrow - 1;
       if (t.fruit < t.max && ++t.regrow >= (SHAKE.regrowSeconds + t.type * SHAKE.regrowPerKind) * TICKS) {
         t.regrow = 0;
         t.fruit++;
@@ -770,7 +816,7 @@ export class Simulation {
    * One step along the route to `goal`. Never steps past the point it is heading for (that used to make
    * dadu run on the spot). Returns how far the reachable end of the route still is.
    */
-  private walk(a: Dadu | Dog, w: Walker, goal: Vec2, speed: number): number {
+  private walk(a: Dadu | Dog | Hawker, w: Walker, goal: Vec2, speed: number): number {
     const to = w.next(a, goal);
     const dx = to.x - a.x;
     const dy = to.y - a.y;
@@ -785,7 +831,7 @@ export class Simulation {
   }
 
   /** Turn towards an angle, but only so fast: his eyes sweep round instead of snapping. */
-  private face(a: Dadu | Dog, want: number): void {
+  private face(a: Dadu | Dog | Hawker, want: number): void {
     const d = angleDiff(want, a.dir);
     a.dir = angleDiff(a.dir + Math.max(-DADU.turnPerTick, Math.min(DADU.turnPerTick, d)), 0);
   }
@@ -822,6 +868,7 @@ export class Simulation {
     d.py = d.y;
     d.t++;
     const lv = Math.max(1, this.level);
+    const slow = this.storm.left > 0 ? EVENTS.stormDaduSlow : 1; // he can hardly walk against the wind
     const bed = this.bed;
     switch (d.state) {
       case "sleep": {
@@ -856,7 +903,18 @@ export class Simulation {
           break;
         }
         const p = this.patrol[d.wp];
-        if (this.walk(d, this.daduWalk, p, DADU.patrolSpeed[lv]) < 26 || this.daduWalk.stuck) {
+        // dadi calls him in for lunch
+        if (this.tick >= this.dadiAt && this.dadiAt > 0) {
+          this.dadiAt = 0;
+          d.state = "lunch";
+          d.t = 0;
+          d.lookT = 0;
+          d.target = -1;
+          this.daduWalk.reset();
+          this.events.push({ k: "dadi", on: true });
+          break;
+        }
+        if (this.walk(d, this.daduWalk, p, DADU.patrolSpeed[lv] * slow) < 26 || this.daduWalk.stuck) {
           d.wp = (d.wp + 1) % this.patrol.length;
           this.toLook(); // stop and look around at every tree
         }
@@ -911,7 +969,7 @@ export class Simulation {
           const o = LAYOUT.orchard;
           const m = DADU.leash - 70;
           const edge = { x: Math.max(o.x - m, Math.min(o.x + o.w + m, k.x)), y: Math.max(o.y - m, Math.min(o.y + o.h + m, k.y)) };
-          if (this.walk(d, this.daduWalk, edge, DADU.chaseSpeed[lv]) < 14 || d.lostT > 1.5 * TICKS || this.daduWalk.stuck) {
+          if (this.walk(d, this.daduWalk, edge, DADU.chaseSpeed[lv] * slow) < 14 || d.lostT > 1.5 * TICKS || this.daduWalk.stuck) {
             d.state = "shout";
             d.t = 0;
             this.events.push({ k: "edge", kid: k.id });
@@ -920,15 +978,17 @@ export class Simulation {
         }
         // lost sight: run to where he last saw the kid, then stop and look around (no running on the spot)
         if (!sees) {
-          if (this.walk(d, this.daduWalk, d.seen, DADU.chaseSpeed[lv]) < 22 || d.lostT > DADU.lostSeconds * TICKS || this.daduWalk.stuck) {
+          if (this.walk(d, this.daduWalk, d.seen, DADU.chaseSpeed[lv] * slow) < 22 || d.lostT > DADU.lostSeconds * TICKS || this.daduWalk.stuck) {
             this.events.push({ k: "lostHim", kid: k.id });
             this.toLook();
           }
           break;
         }
-        this.walk(d, this.daduWalk, k, DADU.chaseSpeed[lv]);
+        this.walk(d, this.daduWalk, k, DADU.chaseSpeed[lv] * slow);
         if (Math.hypot(k.x - d.x, k.y - d.y) < DADU.catchRange) {
           k.caught = DADU.caughtTicks;
+          k.streak = 0;
+          k.pending = 0;
           k.lost += k.carry.length;
           this.events.push({ k: "caught", kid: k.id, lost: k.carry.length });
           k.carry = [];
@@ -967,6 +1027,17 @@ export class Simulation {
         const k = this.spotted();
         if (k && d.t > 20) this.startChase(k);
         else if (this.walk(d, this.daduWalk, d.seen, DADU.patrolSpeed[lv] * 1.2) < 24 || d.t > 5 * TICKS || this.daduWalk.stuck) this.toLook();
+        break;
+      }
+      case "lunch": {
+        // walks to the door, goes in to eat (he sees nothing), then comes back out
+        if (d.lookT === 0 && d.t < 12 * TICKS && !this.daduWalk.stuck && this.walk(d, this.daduWalk, this.lunchDoor, DADU.patrolSpeed[1] * 1.3) > 14) break;
+        d.dir = -Math.PI / 2;
+        if (++d.lookT >= EVENTS.dadiSeconds * TICKS) {
+          d.chaseT = 0;
+          this.events.push({ k: "dadi", on: false });
+          this.toPatrol();
+        }
         break;
       }
       case "shout": {
@@ -1014,6 +1085,94 @@ export class Simulation {
         }
         break;
       }
+    }
+  }
+
+  // ------------------------------------------------------------------ storm and ripe tree
+  private stepWeather(): void {
+    const st = this.storm;
+    if (this.tick === this.stormAt - EVENTS.stormWarnSeconds * TICKS) {
+      st.warn = EVENTS.stormWarnSeconds * TICKS;
+      this.events.push({ k: "stormWarn" });
+    }
+    if (st.warn > 0 && --st.warn === 0) {
+      st.left = EVENTS.stormSeconds * TICKS;
+      this.events.push({ k: "storm", on: true });
+    }
+    if (st.left > 0) {
+      // the wind takes a mango off every tree in turn; nobody shook it, so dadu blames nobody
+      this.trees.forEach((t, i) => {
+        if ((this.tick + i * 23) % EVENTS.stormDropTicks !== 0 || t.fruit <= 0) return;
+        const slot = --t.fruit;
+        this.dropNear(t.x, t.y, t.type, 50, 150, t.x, t.y, FRUIT_Z, i, slot, i === this.ripe);
+        t.wobble = 0;
+      });
+      if (--st.left === 0) this.events.push({ k: "storm", on: false });
+    }
+    if (this.ripe >= 0 && --this.ripeT <= 0) {
+      this.ripe = -1;
+      this.events.push({ k: "ripe", tree: -1 });
+    }
+    if (this.ripe < 0 && this.tick >= this.nextRipe) {
+      const ok = this.trees.map((t, i) => (!t.outside && t.fruit > 0 && !t.golden ? i : -1)).filter((i) => i >= 0);
+      this.nextRipe = this.tick + EVENTS.ripeEvery * TICKS;
+      if (ok.length) {
+        this.ripe = ok[Math.floor(this.rand() * ok.length)];
+        this.ripeT = EVENTS.ripeSeconds * TICKS;
+        this.events.push({ k: "ripe", tree: this.ripe });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ hawker
+  /** Where the hawker comes in, stands and goes out, for each of his visits. */
+  private static readonly ROUTES: [Vec2, Vec2, Vec2][] = [
+    [{ x: 30, y: 1500 }, { x: 700, y: 1490 }, { x: 1970, y: 1720 }],
+    [{ x: 1970, y: 480 }, { x: 1480, y: 470 }, { x: 30, y: 520 }],
+  ];
+  /** Is this kid close enough to the hawker to deal with him? */
+  hawkerNear(k: Vec2): boolean {
+    const h = this.hawker;
+    return h.state !== "away" && Math.hypot(k.x - h.x, k.y - h.y) < EVENTS.hawkerRange;
+  }
+  private stepHawker(): void {
+    const h = this.hawker;
+    h.px = h.x;
+    h.py = h.y;
+    const route = Simulation.ROUTES[h.visit % Simulation.ROUTES.length];
+    if (h.state === "away") {
+      if (h.visit < EVENTS.hawkerAt.length && this.tick === EVENTS.hawkerAt[h.visit] * TICKS) {
+        h.x = h.px = route[0].x;
+        h.y = h.py = route[0].y;
+        h.state = "walk";
+        h.t = 0;
+        this.hawkerWalk.reset();
+        this.events.push({ k: "hawker", on: true });
+      }
+      return;
+    }
+    h.t++;
+    if (h.t % 150 === 1) this.events.push({ k: "bell" });
+    if (h.state === "walk") {
+      if (this.walk(h, this.hawkerWalk, route[1], EVENTS.hawkerSpeed) < 12 || this.hawkerWalk.stuck) (h.state = "stand"), (h.t = 0);
+    } else if (h.state === "stand") {
+      if (h.t >= EVENTS.hawkerStaySeconds * TICKS) (h.state = "leave"), this.hawkerWalk.reset();
+    } else if (this.walk(h, this.hawkerWalk, route[2], EVENTS.hawkerSpeed) < 16 || this.hawkerWalk.stuck) {
+      h.state = "away";
+      h.visit++;
+      h.x = h.y = -200;
+      this.events.push({ k: "hawker", on: false });
+      return;
+    }
+    // he buys whatever a kid is carrying, for more than it is worth at home
+    for (const k of this.kids) {
+      if (!k.carry.length || k.caught > 0 || k.stun > 0 || !this.hawkerNear(k)) continue;
+      const value = Math.round(k.carry.reduce((s, t) => s + MANGO_TYPES[t].value, 0) * EVENTS.hawkerSell) + k.pending;
+      k.bonus += value;
+      this.events.push({ k: "sold", kid: k.id, n: k.carry.length, value });
+      k.carry = [];
+      k.pending = 0;
+      k.swag = [];
     }
   }
 

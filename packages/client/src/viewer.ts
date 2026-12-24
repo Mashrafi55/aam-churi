@@ -1,7 +1,7 @@
 // Dev page for looking at the characters close up: /viewer.html?pose=run&cam=front
 import * as THREE from "three";
 import { MANGO_LOOK, STALK_LEN, mangoGeo, peelGeo, stalkGeo } from "./mango";
-import { buildDadu, buildDog, buildGoose, buildKid, buildPotka, poseDadu, poseDog, poseKid, type DaduMove, type KidAnim, type Outfit } from "./models";
+import { buildDadi, buildDadu, buildDog, buildGoose, buildHawker, buildKid, buildPotka, poseDadi, poseDadu, poseDog, poseHawker, poseKid, type DaduMove, type KidAnim, type Outfit } from "./models";
 import { toon, toonMat } from "./toon";
 
 const q = new URLSearchParams(location.search);
@@ -73,8 +73,15 @@ dog.root.position.set(2.5, 0, 0);
 const goose = buildGoose();
 goose.position.set(3.4, 0, 0);
 if (pose !== "mango") scene.add(...kids.map((k) => k.root), dadu.root, dog.root, goose);
+const hawker = buildHawker();
+hawker.root.position.set(-0.6, 0, 1.4);
+const hawker2 = buildHawker();
+hawker2.root.position.set(0.5, 0, 1.4);
+const dadi = buildDadi();
+dadi.root.position.set(1.6, 0, 1.4);
+if (pose === "visit") scene.add(hawker.root, hawker2.root, dadi.root);
 const turn = +(q.get("turn") ?? 0);
-for (const o of [...kids.map((k) => k.root), dadu.root, dog.root, goose]) o.rotation.y = turn;
+for (const o of [...kids.map((k) => k.root), dadu.root, dog.root, goose, hawker.root, hawker2.root, dadi.root]) o.rotation.y = turn;
 
 const tFix = q.has("t") ? +q.get("t")! : null;
 const clock = new THREE.Clock();
@@ -88,7 +95,10 @@ function frame(): void {
     : pose === "slip" ? [{ shaking: true, shove: 0 }, { shaking: true, shove: 0.5, carry: 4 }, { shoot: 0.5 }, { punch: 0.4 }]
     : [{}, {}, {}, {}];
   kids.forEach((k, i) => poseKid(k, { ...base, ...per[i] }, 1));
-  const moves: Record<string, DaduMove> = { idle: "look", run: "chase", act: "scold", misc: "pant", sleep: "sleep", walk: "walk", ouch: "ouch", slip: "slip" };
+  poseHawker(hawker, t, t * 9, 100, 1);
+  poseHawker(hawker2, t, 0, 0, 1);
+  poseDadi(dadi, t, 1);
+  const moves: Record<string, DaduMove> = { idle: "look", run: "chase", act: "scold", misc: "pant", sleep: "sleep", walk: "walk", ouch: "ouch", slip: "slip", visit: "eat" };
   poseDadu(dadu, { t, phase: t * 9, speed: pose === "idle" ? 0 : 100, move: moves[pose] ?? "walk", stateT: 1, level: pose === "run" ? 3 : 1, throwT: 0 }, 1);
   poseDog(dog, pose === "run" ? "chase" : pose === "act" ? "bark" : pose === "misc" ? "sleep" : "return", t, t * 14, t, 1);
   renderer.render(scene, cam);

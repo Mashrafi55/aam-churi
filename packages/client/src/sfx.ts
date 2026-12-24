@@ -2,7 +2,7 @@
  * Sounds. Effects are made in code with the Web Audio API (an oscillator = a pure tone, noise = hiss),
  * so there is nothing to download. Music loops are .ogg files made by art/make_music.py.
  */
-export type SfxName = "pick" | "drop" | "stash" | "steal" | "bonk" | "wake" | "caught" | "bark" | "golden" | "tick" | "over" | "robbed" | "click" | "safe" | "twang" | "leaves" | "whiff" | "clang" | "honk" | "angrier" | "calmer" | "buy" | "spot" | "yelp" | "nope" | "shake" | "bang" | "slip" | "gulp" | "fuse" | "offer";
+export type SfxName = "pick" | "drop" | "stash" | "steal" | "bonk" | "wake" | "caught" | "bark" | "golden" | "tick" | "over" | "robbed" | "click" | "safe" | "twang" | "leaves" | "whiff" | "clang" | "honk" | "angrier" | "calmer" | "buy" | "spot" | "yelp" | "nope" | "shake" | "bang" | "slip" | "gulp" | "fuse" | "offer" | "thunder" | "wind" | "bell" | "ripe" | "sold" | "streak" | "dadi";
 
 export class Sfx {
   private ctx: AudioContext | null = null;
@@ -264,6 +264,34 @@ export class Sfx {
         break;
       case "click":
         this.tone(660, 880, 0.05, "triangle", 0.2 * v);
+        break;
+      case "thunder": // a crack, then a long low roll
+        this.hiss(2600, 0.5, 0.18, 0.75 * v, 0, 700);
+        this.hiss(170, 0.35, 1.9, 1.0 * v, 0.05, 55);
+        this.tone(70, 32, 1.4, "sine", 0.55 * v, 0.06);
+        break;
+      case "wind": // eight seconds of gusts
+        for (let i = 0; i < 6; i++) this.hiss(380 + Math.random() * 300, 0.5, 2.2, 0.26 * v, i * 1.3, 900 + Math.random() * 700);
+        break;
+      case "bell": // the hawker's hand bell
+        for (let i = 0; i < 3; i++) {
+          this.tone(1760, 1745, 0.22, "sine", 0.2 * v, i * 0.16);
+          this.tone(2637, 2620, 0.16, "sine", 0.09 * v, i * 0.16);
+        }
+        break;
+      case "ripe":
+        [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, f, 0.22, "triangle", 0.2 * v, i * 0.07));
+        break;
+      case "sold": // coins
+        this.tone(1200, 1800, 0.05, "square", 0.12 * v);
+        this.tone(2093, 2093, 0.22, "sine", 0.26 * v, 0.06);
+        this.tone(2637, 2637, 0.3, "sine", 0.22 * v, 0.14);
+        break;
+      case "streak":
+        [659, 784, 988, 1319].forEach((f, i) => this.tone(f, f * 1.04, 0.1, "triangle", 0.24 * v, i * 0.06));
+        break;
+      case "dadi": // somebody banging a plate with a spoon
+        for (let i = 0; i < 4; i++) this.tone(1480, 1400, 0.07, "square", 0.1 * v, i * 0.11);
         break;
       case "offer": // "you can buy something now": two soft rising blips
         this.tone(988, 1175, 0.07, "sine", 0.2 * v);

@@ -1,10 +1,10 @@
 import { FixedLoop } from "@aam/engine";
-import { BASE_STATS, DT, GOLDEN, MANGO_TYPES, NO_ITEMS, RivalBot, Simulation, stashValue, type Ev, type Input, type ItemKey, type Shot } from "@aam/game";
+import { BASE_STATS, DT, GOLDEN, LAYOUT, MANGO_TYPES, NO_ITEMS, RivalBot, Simulation, stashValue, type Ev, type Input, type ItemKey, type Shot } from "@aam/game";
 import { $, Hud, mangoUrl } from "./hud";
 import { Controls } from "./input";
 import { lang, num, pick, rankTitle, spice, t, type LineKey, type TKey } from "./lines.bn";
 import type { Outfit } from "./models";
-import { OUTFITS, POWERUPS, UPGRADES, loadSave, price, statsFor, storeSave, type UpKey } from "./save";
+import { OUTFITS, POWERUPS, UPGRADES, itemCost, loadSave, price, statsFor, storeSave, type UpKey } from "./save";
 import { Scene, type Target, type Who } from "./scene";
 import { Sfx, type SfxName } from "./sfx";
 import { Voice } from "./voice";
@@ -33,6 +33,7 @@ let warned30 = false;
 let lastTickSec = 99;
 let daduTalk = 0;
 let runEarned = 0; // taka made this run
+let myStreak = 0; // full bundles in a row, to notice when it grows
 // power-ups waiting to go to the game on its next tick
 let target: Target | null = null; // what the gulti would hit
 let pendingShot: Shot | null = null;
@@ -58,6 +59,7 @@ function newSim(play: boolean): void {
   warned30 = false;
   lastTickSec = 99;
   runEarned = 0;
+  myStreak = 0;
   target = null;
   pendingShot = null;
   pendingUse = null;
@@ -192,8 +194,9 @@ function upgradeNow(key: UpKey): void {
 /** Power-ups go in the pocket; what is left at the end of a run is still there next time. */
 function buyItem(key: ItemKey): boolean {
   const p = POWERUPS.find((x) => x.key === key)!;
-  if (save.coins < p.cost) return false;
-  save.coins -= p.cost;
+  const cost = itemCost(p, mode === "play" && sim.hawkerNear(sim.kids[0])); // half price next to the hawker
+  if (save.coins < cost) return false;
+  save.coins -= cost;
   save.items[key] += p.pack;
   if (inRun()) sim.kids[0].items[key] += p.pack;
   afterBuy();
@@ -238,13 +241,22 @@ function syncPocket(): void {
   storeSave(save);
 }
 
+const DOOR = { x: LAYOUT.house.x + LAYOUT.house.w / 2, y: LAYOUT.house.y + LAYOUT.house.h };
+/** Money that comes in during a run (a bundle brought home, a sale to the hawker) is in the pocket at once. */
+function earn(value: number): void {
+  save.coins += value;
+  runEarned += value;
+  storeSave(save);
+  hud.coins(save.coins);
+  hud.bump($("wallet"));
+}
 function say(who: Who, key: LineKey, shout = false): void {
   const line = pick(key);
   scene.say(who, line, shout);
   // out loud too, if there is a voice for this line (the menu's background game stays silent)
   if (mode !== "play") return;
-  const p = who === "dadu" ? sim.dadu : who === "dog" ? sim.dog : sim.kids[who];
-  voice.say(who, line, who === 0 ? 1 : Math.max(who === "dadu" ? 0.35 : 0, scene.near(sim, p.x, p.y)));
+  const p = who === "dadu" ? sim.dadu : who === "dog" ? sim.dog : who === "hawker" ? sim.hawker : who === "dadi" ? DOOR : sim.kids[who];
+  voice.say(who, line, who === 0 ? 1 : Math.max(who === "dadu" || who === "dadi" ? 0.35 : 0, scene.near(sim, p.x, p.y)));
 }
 
 function onEvent(ev: Ev): void {
@@ -286,13 +298,11 @@ function onEvent(ev: Ev): void {
     case "stash":
       if (mine(ev.kid)) {
         // mangoes in the basket are money, right away
-        save.coins += ev.value;
-        runEarned += ev.value;
-        storeSave(save);
-        hud.coins(save.coins);
-        hud.bump($("wallet"));
+        earn(ev.value);
         snd("stash");
-        if (ev.value >= 8) hud.popup(pick("pStash"), "good");
+        if (ev.streak > myStreak && ev.streak >= 2) (snd("streak"), hud.popup(pick("pStreak"), "good"));
+        else if (ev.value >= 8) hud.popup(pick("pStash"), "good");
+        myStreak = ev.streak;
       } else if (Math.random() < 0.4) say(ev.kid, "brag");
       break;
     case "steal":
@@ -390,7 +400,54 @@ function onEvent(ev: Ev): void {
       daduTalk = 0;
       if (mine(ev.kid)) (hud.popup(pick("pSpotted"), "bad"), snd("spot"));
       break;
+    case "stormWarn":
+      snd("thunder", 0.7);
+      if (playing) hud.popup(pick("pStormWarn"), "bad");
+      break;
+    case "storm":
+      if (ev.on) {
+        snd("thunder");
+        snd("wind");
+        if (playing) hud.popup(pick("pStorm"), "good");
+        if (sim.daduAwake) say("dadu", "daduStorm", true);
+        const r = 1 + Math.floor(Math.random() * 3);
+        setTimeout(() => say(r, "kidStorm"), 700);
+      } else if (playing) hud.popup(pick("pStormEnd"));
+      break;
+    case "ripe":
+      if (ev.tree >= 0 && playing) (hud.popup(pick("pRipe"), "good"), snd("ripe"));
+      break;
+    case "hawker":
+      if (ev.on) {
+        say("hawker", "hawkerCall", true);
+        if (playing) hud.popup(pick("pHawker"), "good");
+      }
+      break;
+    case "bell":
+      snd("bell", Math.max(0.2, scene.near(sim, sim.hawker.x, sim.hawker.y)));
+      if (Math.random() < 0.5) say("hawker", "hawkerCall");
+      break;
+    case "sold":
+      say("hawker", "hawkerDeal");
+      if (mine(ev.kid)) {
+        earn(ev.value);
+        snd("sold");
+        hud.popup(pick("pSold"), "good");
+      } else snd("sold", at(ev.kid) * 0.5);
+      break;
+    case "dadi":
+      if (ev.on) {
+        say("dadi", "dadiCall", true);
+        snd("dadi", Math.max(0.3, scene.near(sim, DOOR.x, DOOR.y)));
+        setTimeout(() => say("dadu", "daduLunch"), 1500);
+        if (playing) hud.popup(pick("pDadi"), "good");
+      } else {
+        say("dadu", "daduBack", true);
+        if (playing) hud.popup(pick("pDadiEnd"), "bad");
+      }
+      break;
     case "caught":
+      if (ev.kid === 0) myStreak = 0;
       say("dadu", "daduCaught", true);
       setTimeout(() => say(ev.kid, "kidCaught"), 900);
       snd("caught", mine(ev.kid) ? 1 : at(ev.kid) * 0.6);

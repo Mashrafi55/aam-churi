@@ -73,6 +73,37 @@ export const HEAT = {
 };
 
 /** Index = heat level (0 unused: he is asleep). */
+/** Things that happen during a run to shake it up. Times are seconds into the run. */
+export const EVENTS = {
+  // কালবৈশাখী: a storm, once a run. Every tree drops mangoes, dadu is slow.
+  stormFrom: 55,
+  stormTo: 105,
+  stormWarnSeconds: 3,
+  stormSeconds: 8,
+  stormDropTicks: 100, // one mango comes off each tree this often
+  stormRegrow: 3, // fruit grows back this many times faster, so the trees keep giving
+  stormDaduSlow: 0.6,
+  // পাকা গাছ: one orchard tree at a time is ripe, and its mangoes pay double
+  ripeFirst: 12,
+  ripeEvery: 30,
+  ripeSeconds: 20,
+  ripeBonus: 1, // extra pay per mango, as a share of its value (1 = double)
+  // streak: nearly full bundles brought home without being caught
+  streakStep: 0.1, // each step adds this share to what a bundle pays
+  streakMax: 5,
+  // ফেরিওয়ালা: the hawker walks in twice a run
+  hawkerAt: [38, 122],
+  hawkerStaySeconds: 14,
+  hawkerSpeed: 100,
+  hawkerRange: 95, // px: this close and he deals with you
+  hawkerSell: 1.5, // he pays this many times a mango's value for what is in your hands
+  hawkerDiscount: 0.5, // and sells power-ups at this share of the price
+  // দাদির ডাক: dadi calls dadu in for lunch, once a run, if he is up and not chasing
+  dadiFrom: 70,
+  dadiTo: 140,
+  dadiSeconds: 10,
+};
+
 /**
  * The guard at your basket, by level (0 = no guard). A thief who is still in the ring when the peck comes is
  * stunned and everything they lifted on this visit goes back in the basket.

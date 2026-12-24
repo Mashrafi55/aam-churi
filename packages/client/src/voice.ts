@@ -7,7 +7,7 @@ import type { Sfx } from "./sfx";
  *   2. one that ships with the game in public/voice/ (listed in voice.json).
  * Files are named after the line's text (voiceId), so changing a line's words means recording it again.
  */
-type Speaker = number | "dadu" | "dog";
+type Speaker = number | "dadu" | "dog" | "hawker" | "dadi";
 interface Clip {
   f: string; // file name inside voice/
   by: "pc" | "me"; // made by the computer voice, or recorded by a person

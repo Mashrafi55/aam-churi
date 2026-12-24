@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE_STATS, GUARD, HEAT, KID, LAYOUT, NO_INPUT, NO_ITEMS, RivalBot, SHAKE, Simulation, TICKS, findPath, stashCount, stashValue, type Input } from "../src";
+import { BASE_STATS, EVENTS, GUARD, HEAT, KID, LAYOUT, NO_INPUT, NO_ITEMS, MANGO_TYPES, RivalBot, SHAKE, Simulation, TICKS, findPath, stashCount, stashValue, type Ev, type Input } from "../src";
 
 const idle = [NO_INPUT, NO_INPUT, NO_INPUT, NO_INPUT];
 const only = (inp: Partial<Input>): Input[] => [{ ...NO_INPUT, ...inp }, NO_INPUT, NO_INPUT, NO_INPUT];
@@ -70,7 +70,7 @@ describe("aam churi rules", () => {
     b.kids[0].carry = [0, 0, 0, 0, 0, 0];
     for (let i = 0; i < 60; i++) (a.step(only({ mx: 1 })), b.step(only({ mx: 1 })));
     expect(b.kids[0].x - 300).toBeLessThan((a.kids[0].x - 300) * 0.9);
-    b.mangoes.push({ id: 99, x: b.kids[0].x, y: b.kids[0].y, type: 0, age: 100, sx: 0, sy: 0, sz: 0, tree: -1, slot: 0 });
+    b.mangoes.push({ id: 99, x: b.kids[0].x, y: b.kids[0].y, type: 0, age: 100, sx: 0, sy: 0, sz: 0, tree: -1, slot: 0, ripe: false });
     b.step(idle);
     expect(b.kids[0].carry.length).toBe(BASE_STATS.cap);
   });
@@ -283,6 +283,130 @@ describe("aam churi rules", () => {
   it("paths go around the fence", () => {
     const p = findPath({ x: 500, y: 1100 }, { x: 700, y: 1100 });
     expect(p.length).toBeGreaterThan(2);
+  });
+
+  // ---- things that happen during a run
+  /** Park all four kids far from everything (bottom left corner), so nothing else happens. */
+  const quiet = (seed = 1): Simulation => {
+    const sim = new Simulation(seed);
+    for (const k of sim.kids) put(sim, k.id, 60 + k.id * 40, 1960);
+    return sim;
+  };
+  const runFor = (sim: Simulation, ticks: number, inputs: Input[] = idle): Ev[] => {
+    const all: Ev[] = [];
+    for (let i = 0; i < ticks; i++) (sim.step(inputs), all.push(...sim.drainEvents()));
+    return all;
+  };
+
+  it("the storm comes once a run, with a warning; every tree drops mangoes and dadu blames nobody", () => {
+    const sim = quiet();
+    const evs = runFor(sim, (EVENTS.stormTo + EVENTS.stormSeconds + 2) * TICKS);
+    const kinds = evs.map((e) => e.k);
+    expect(kinds.filter((k) => k === "stormWarn").length).toBe(1);
+    const warn = kinds.indexOf("stormWarn");
+    const on = evs.findIndex((e) => e.k === "storm" && e.on);
+    const off = evs.findIndex((e) => e.k === "storm" && !e.on);
+    expect(warn).toBeGreaterThanOrEqual(0);
+    expect(on).toBeGreaterThan(warn);
+    expect(off).toBeGreaterThan(on);
+    const drops = evs.slice(on, off).filter((e) => e.k === "drop").length;
+    expect(drops).toBeGreaterThan(sim.trees.length * 3); // it really rains mangoes
+    expect(sim.heat).toBe(0); // nobody shook anything
+    expect(sim.storm.left).toBe(0);
+  });
+
+  it("one orchard tree at a time is ripe; its mangoes pay double once they are home", () => {
+    const sim = quiet();
+    const evs = runFor(sim, EVENTS.ripeFirst * TICKS + 2);
+    const ripe = evs.find((e) => e.k === "ripe");
+    expect(ripe && ripe.k === "ripe" && ripe.tree).toBe(sim.ripe);
+    const t = sim.trees[sim.ripe];
+    expect(t.outside).toBe(false);
+    put(sim, 0, t.x, t.y + 40);
+    runFor(sim, Math.ceil(SHAKE.effort / SHAKE.hold) + 2, only({ action: true }));
+    expect(sim.mangoes[0].ripe).toBe(true);
+    put(sim, 0, sim.mangoes[0].x, sim.mangoes[0].y + 20);
+    runFor(sim, KID.dropTicks + 3);
+    const worth = MANGO_TYPES[t.type].value;
+    expect(sim.kids[0].carry).toEqual([t.type]);
+    expect(sim.kids[0].pending).toBe(worth);
+    put(sim, 0, sim.kids[0].home.x, sim.kids[0].home.y + 60);
+    const home = runFor(sim, 2).find((e) => e.k === "stash");
+    expect(home).toMatchObject({ value: worth * 2, bonus: worth });
+    expect(stashValue(sim.kids[0])).toBe(worth * 2);
+    // and it does not stay ripe for ever
+    runFor(sim, EVENTS.ripeSeconds * TICKS);
+    expect(sim.ripe).not.toBe(sim.trees.indexOf(t));
+  });
+
+  it("full bundles brought home build a streak that pays more; getting caught resets it", () => {
+    const sim = quiet();
+    const me = sim.kids[0];
+    const bring = (n: number): Ev => {
+      put(sim, 0, 60, 1960);
+      sim.step(idle);
+      me.carry = new Array(n).fill(1);
+      put(sim, 0, me.home.x, me.home.y + 60);
+      return runFor(sim, 2).find((e) => e.k === "stash")!;
+    };
+    const v = MANGO_TYPES[1].value * me.stats.cap;
+    expect(bring(me.stats.cap)).toMatchObject({ value: v, bonus: 0, streak: 1 });
+    expect(bring(me.stats.cap)).toMatchObject({ value: v + Math.round(v * EVENTS.streakStep), streak: 2 });
+    expect(bring(1)).toMatchObject({ streak: 2 }); // a small bundle keeps the streak but does not grow it
+    for (let i = 0; i < 6; i++) bring(me.stats.cap);
+    expect(me.streak).toBe(EVENTS.streakMax);
+    // dadu catches him
+    sim.heat = 1.5;
+    runFor(sim, 70);
+    me.carry = [1, 1];
+    put(sim, 0, sim.dadu.x + 20, sim.dadu.y);
+    sim.dadu.state = "chase";
+    sim.dadu.target = 0;
+    const got = runFor(sim, 20).some((e) => e.k === "caught");
+    expect(got).toBe(true);
+    expect(me.streak).toBe(0);
+  });
+
+  it("the hawker walks in twice, buys what you carry for more, and is close enough for half-price deals", () => {
+    const sim = quiet();
+    const evs = runFor(sim, EVENTS.hawkerAt[0] * TICKS + 60);
+    expect(evs.some((e) => e.k === "hawker" && e.on)).toBe(true);
+    expect(evs.some((e) => e.k === "bell")).toBe(true);
+    const h = sim.hawker;
+    expect(h.state).toBe("walk");
+    const me = sim.kids[0];
+    expect(sim.hawkerNear(me)).toBe(false);
+    me.carry = [3, 3];
+    put(sim, 0, h.x + 30, h.y + 30);
+    const sold = runFor(sim, 2).find((e) => e.k === "sold");
+    const pay = Math.round(MANGO_TYPES[3].value * 2 * EVENTS.hawkerSell);
+    expect(sold).toMatchObject({ kid: 0, n: 2, value: pay });
+    expect(me.carry.length).toBe(0);
+    expect(stashValue(me)).toBe(pay);
+    expect(sim.hawkerNear(me)).toBe(true);
+    // he stands a while, walks off, and comes back later
+    put(sim, 0, 60, 1960);
+    const rest = runFor(sim, (EVENTS.hawkerAt[1] - EVENTS.hawkerAt[0]) * TICKS);
+    expect(rest.filter((e) => e.k === "hawker").map((e) => e.k === "hawker" && e.on)).toEqual([false, true]);
+  });
+
+  it("dadi calls dadu in for lunch: he goes to the door, sees nobody for a while, then patrols again", () => {
+    const sim = quiet();
+    runFor(sim, EVENTS.dadiTo * TICKS); // the call time has passed while he slept
+    sim.heat = 2.2;
+    const evs = runFor(sim, 8 * TICKS);
+    expect(evs.some((e) => e.k === "dadi" && e.on)).toBe(true);
+    expect(sim.dadu.state).toBe("lunch");
+    // a kid right under his nose is not seen
+    put(sim, 0, sim.dadu.x + 40, sim.dadu.y + 40);
+    const during = runFor(sim, 4 * TICKS);
+    expect(during.some((e) => e.k === "spot")).toBe(false);
+    put(sim, 0, 60, 1960);
+    const after = runFor(sim, (EVENTS.dadiSeconds + 14) * TICKS);
+    expect(after.some((e) => e.k === "dadi" && !e.on)).toBe(true);
+    expect(sim.dadu.state).not.toBe("lunch");
+    // only once a run
+    expect(runFor(sim, 20 * TICKS).some((e) => e.k === "dadi" && e.on)).toBe(false);
   });
 
   it("bots play whole runs, score, and dadu spends time at every level", () => {

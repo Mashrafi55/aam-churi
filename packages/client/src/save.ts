@@ -1,4 +1,4 @@
-import { BASE_STATS, NO_ITEMS, N_TYPES, type ItemKey, type Items, type Stats } from "@aam/game";
+import { BASE_STATS, EVENTS, NO_ITEMS, N_TYPES, type ItemKey, type Items, type Stats } from "@aam/game";
 import type { Outfit } from "./models";
 
 /** What the browser remembers between runs: money, upgrades, power-ups in the pocket, best score, the mango book. */
@@ -39,6 +39,9 @@ export const POWERUPS: { key: ItemKey; cost: number; pack: number }[] = [
   { key: "potka", cost: 8, pack: 1 },
   { key: "peel", cost: 4, pack: 1 },
 ];
+
+/** What a power-up costs right now: half price while you stand next to the hawker. */
+export const itemCost = (p: { cost: number }, sale: boolean): number => (sale ? Math.ceil(p.cost * EVENTS.hawkerDiscount) : p.cost);
 
 export function loadSave(): Save {
   const fresh: Save = { coins: 0, best: 0, runs: 0, book: new Array(N_TYPES).fill(0), up: { shake: 0, gamcha: 0, legs: 0, dom: 0, goose: 0 }, items: { ...NO_ITEMS }, bought: 0, looks: [], look: "" };

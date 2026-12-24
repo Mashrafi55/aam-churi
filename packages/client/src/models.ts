@@ -602,7 +602,7 @@ export function buildDadu(): Rig {
   return r;
 }
 
-export type DaduMove = "sleep" | "wake" | "walk" | "look" | "chase" | "shout" | "scold" | "pant" | "ouch" | "slip";
+export type DaduMove = "sleep" | "wake" | "walk" | "look" | "chase" | "shout" | "scold" | "pant" | "ouch" | "slip" | "eat";
 export interface DaduAnim {
   t: number;
   phase: number;
@@ -648,6 +648,19 @@ export function poseDadu(r: Rig, a: DaduAnim, dt: number): void {
       p.aLx = p.aRx = 2.6 * (1 - u) + 0.3;
       p.aLz = p.aRz = 0.7;
       p.y = Math.sin(u * Math.PI) * 0.12;
+      break;
+    }
+    case "eat": {
+      // at the door with a plate: hand to mouth, again and again, and nothing else matters
+      const bite = Math.sin(a.t * 7);
+      p.aLx = 0.9 + bite * 0.25;
+      p.eL = 1.9 + bite * 0.25;
+      p.aLz = -0.15;
+      p.aRx = 0.3;
+      p.eR = 0.4;
+      p.hdX = 0.12 + bite * 0.06;
+      p.y = Math.abs(bite) * 0.012;
+      face = "sleep";
       break;
     }
     case "walk": {
@@ -948,6 +961,169 @@ export function buildGoose(look = 0): THREE.Group {
 }
 
 // ====================================================================== small things
+// ====================================================================== visitors
+function grownLegs(r: Rig, skin: string): void {
+  for (const side of [1, -1]) {
+    const leg = side > 0 ? r.legL : r.legR;
+    const knee = side > 0 ? r.kneL : r.kneR;
+    leg.position.set(0.085 * side, -0.02, 0);
+    leg.add(made([P(pill(0.052, 0.26, { p: [0, -0.18, 0] }), skin)]));
+    knee.position.y = -0.37;
+    knee.add(made([P(pill(0.042, 0.24, { p: [0, -0.16, 0] }), skin), P(ball(0.056, { p: [0, -0.345, 0.04], s: [1, 0.58, 1.85] }), skin), P(box(0.115, 0.024, 0.24, { p: [0, -0.385, 0.04] }, 0.01), "#3a2a20")]));
+  }
+}
+function grownArms(r: Rig, sleeve: string, skin: string, y: number, cuff?: string): void {
+  for (const side of [1, -1]) {
+    const arm = side > 0 ? r.armL : r.armR;
+    const elb = side > 0 ? r.elbL : r.elbR;
+    arm.position.set(0.2 * side, y, 0);
+    arm.add(made([P(pill(0.054, 0.17, { p: [0, -0.12, 0] }), sleeve)]));
+    elb.position.y = -0.25;
+    elb.add(made([P(pill(0.042, 0.16, { p: [0, -0.11, 0] }), skin), P(ball(0.056, { p: [0, -0.24, 0] }), skin), ...(cuff ? [P(cyl(0.05, 0.05, 0.03, { p: [0, -0.17, 0] }, 10), cuff)] : [])]));
+  }
+}
+
+/** The ফেরিওয়ালা: a hawker with a wide basket of goods on his head and a hand bell. */
+export function buildHawker(): Rig {
+  const r = new Rig();
+  const skin = "#a9683f";
+  const shirt = "#2f9c86";
+  const hair = "#1a1210";
+  r.hunch = 0.03;
+  r.hips.position.y = 0.8;
+  const skirtGeo = new THREE.CylinderGeometry(0.17, 0.24, 0.42, 20, 1, true);
+  skirtGeo.translate(0, -0.15, 0);
+  const lt = lungiTex();
+  lt.repeat.set(5, 2);
+  r.hips.add(toon(skirtGeo, 0.012, toonMat({ map: lt, color: "#ffc98a", side: THREE.DoubleSide })));
+  grownLegs(r, skin);
+  r.spine.position.y = 0.84;
+  r.spine.add(
+    made([
+      P(pill(0.165, 0.22, { p: [0, 0.22, 0], s: [1.06, 1, 0.8] }), shirt),
+      P(ball(0.075, { p: [0.185, 0.395, 0] }), shirt),
+      P(ball(0.075, { p: [-0.185, 0.395, 0] }), shirt),
+      P(cyl(0.055, 0.062, 0.09, { p: [0, 0.47, 0] }), skin),
+      P(box(0.04, 0.3, 0.02, { p: [0, 0.24, 0.136] }, 0.008), "#fff3d6"),
+    ]),
+  );
+  const gt = gamchaTex();
+  gt.repeat.set(4, 1);
+  r.spine.add(toon(new THREE.TorusGeometry(0.09, 0.036, 8, 18).rotateX(Math.PI / 2).translate(0, 0.45, 0), 0.009, toonMat({ map: gt })));
+  r.head.position.set(0, 0.5, 0);
+  r.head.scale.setScalar(1.12);
+  r.head.add(
+    made([
+      P(ball(0.165, { p: [0, 0.15, 0], s: [1, 1.03, 0.98] }, 26), skin),
+      P(ball(0.052, { p: [0.162, 0.14, 0], s: [0.5, 1, 0.8] }), skin),
+      P(ball(0.052, { p: [-0.162, 0.14, 0], s: [0.5, 1, 0.8] }), skin),
+      P(ball(0.034, { p: [0, 0.122, 0.165], s: [1, 1.15, 1] }), shade(skin, 0.85)),
+      // moustache
+      P(ball(0.04, { p: [0.042, 0.088, 0.152], s: [1.5, 0.5, 0.6] }), hair),
+      P(ball(0.04, { p: [-0.042, 0.088, 0.152], s: [1.5, 0.5, 0.6] }), hair),
+      P(dome(0.172, 1.35, { p: [0, 0.155, -0.012], r: [-0.35, 0, 0] }), hair),
+      // the cloth ring that pads the basket
+      P(cyl(0.1, 0.115, 0.05, { p: [0, 0.325, 0] }, 16), "#d9352b"),
+      // the basket and what he sells: green coconuts, packets of chanachur, a string of firecrackers
+      P(cyl(0.4, 0.27, 0.13, { p: [0, 0.415, 0] }, 20), "#c79a4b", "#a87a35"),
+      P(cyl(0.415, 0.415, 0.028, { p: [0, 0.485, 0] }, 20), "#8a6128"),
+      P(ball(0.1, { p: [0.17, 0.53, 0.08] }), "#5fae3a"),
+      P(ball(0.1, { p: [-0.02, 0.54, 0.2] }), "#6dbb45"),
+      P(ball(0.095, { p: [-0.2, 0.53, 0.02] }), "#4f9c35"),
+      P(box(0.13, 0.16, 0.09, { p: [0.05, 0.56, -0.16], r: [0.2, 0.3, 0] }), "#ffb02e"),
+      P(box(0.12, 0.15, 0.08, { p: [-0.14, 0.55, -0.18], r: [0.1, -0.4, 0.1] }), "#e8452e"),
+      P(box(0.1, 0.14, 0.08, { p: [0.23, 0.55, -0.1], r: [0, 0.6, -0.1] }), "#3d8fd6"),
+      P(cyl(0.035, 0.035, 0.2, { p: [0.02, 0.6, 0.0], r: [0, 0, 0.5] }, 8), "#d9352b"),
+    ]),
+  );
+  r.addFace(0.1675, 0.15, 1.03, 0.98);
+  grownArms(r, shirt, skin, 0.4);
+  const bell = made([P(cyl(0.012, 0.012, 0.08, {}, 6), "#6b4a2a"), P(cone(0.06, 0.09, { p: [0, -0.08, 0] }, 12), "#e0b23a"), P(ball(0.02, { p: [0, -0.135, 0] }), "#8a6a1a")]);
+  bell.position.set(0, -0.28, 0.04);
+  r.elbR.add(bell);
+  r.extra.bell = bell;
+  return r;
+}
+
+/** Walks with one hand up steadying the basket; the other rings the bell. */
+export function poseHawker(r: Rig, t: number, phase: number, speed: number, dt: number): void {
+  const p = r.clear();
+  const s = Math.sin(phase);
+  const c = Math.cos(phase);
+  const w = Math.min(1, speed / 70);
+  p.lLx = s * 0.5 * w;
+  p.lRx = -s * 0.5 * w;
+  p.kL = (0.08 + 0.7 * Math.max(0, c)) * w;
+  p.kR = (0.08 + 0.7 * Math.max(0, -c)) * w;
+  p.y = Math.abs(s) * 0.03 * w;
+  p.aLx = 2.7;
+  p.aLz = 0.42;
+  p.eL = 0.3;
+  const ring = Math.sin(t * 2.1) > 0.1 ? Math.sin(t * 24) : 0;
+  p.aRx = 0.75 + (1 - w) * 0.35;
+  p.aRz = 0.2;
+  p.eR = 1.2 + ring * 0.4;
+  p.hdY = Math.sin(t * 0.8) * 0.22 * (1 - w);
+  r.extra.bell.rotation.z = ring * 0.5;
+  r.face("hawker", kidFace("happy"));
+  r.apply(dt, 16);
+}
+
+/** দাদি: white sari with a red border, the end pulled over her head, a ladle in her hand. */
+export function buildDadi(): Rig {
+  const r = new Rig();
+  const skin = "#c08a5e";
+  const white = "#f6f1e4";
+  const red = "#c8322b";
+  r.hunch = 0.1;
+  r.hips.position.y = 0.74;
+  // the sari falls to the ground
+  r.hips.add(made([P(cyl(0.2, 0.3, 0.7, { p: [0, -0.37, 0] }, 20), white), P(cyl(0.302, 0.308, 0.07, { p: [0, -0.69, 0] }, 20), red)]));
+  r.spine.position.y = 0.76;
+  r.spine.add(
+    made([
+      P(ball(0.18, { p: [0, 0.1, 0.02], s: [1.05, 0.95, 0.9] }, 20), white),
+      P(pill(0.155, 0.1, { p: [0, 0.28, 0], s: [1.08, 1, 0.84] }), white),
+      P(box(0.075, 0.5, 0.03, { p: [0.03, 0.25, 0.135], r: [0.1, 0, -0.55] }, 0.01), red), // the border crossing the chest
+      P(cyl(0.05, 0.058, 0.08, { p: [0, 0.45, 0] }), skin),
+    ]),
+  );
+  r.head.position.set(0, 0.47, 0);
+  r.head.scale.setScalar(1.12);
+  r.head.add(
+    made([
+      P(ball(0.165, { p: [0, 0.15, 0], s: [1, 1.03, 0.98] }, 26), skin),
+      P(ball(0.034, { p: [0, 0.122, 0.165], s: [1, 1.15, 1] }), shade(skin, 0.85)),
+      P(dome(0.171, 1.2, { p: [0, 0.152, -0.008], r: [-0.2, 0, 0] }), "#d8d3c8"), // grey hair
+      P(dome(0.187, 1.8, { p: [0, 0.155, -0.03], r: [-0.8, 0, 0] }), white, "#fffdf6"), // the sari over her head
+      P(ball(0.016, { p: [0.05, 0.112, 0.166] }), "#e8b923"), // nose pin
+    ]),
+  );
+  r.head.add(toon(new THREE.TorusGeometry(0.186, 0.014, 6, 26).rotateX(Math.PI / 2 - 0.8).translate(0, 0.165, -0.022), 0.006, toonMat({ color: red })));
+  r.addFace(0.1675, 0.15, 1.03, 0.98);
+  grownArms(r, white, skin, 0.38, red);
+  // the ladle
+  const ladle = made([P(cyl(0.014, 0.016, 0.46, { p: [0, -0.2, 0] }, 8), "#8a6128"), P(ball(0.07, { p: [0, -0.45, 0], s: [1, 0.6, 1] }), "#b8bcc2")]);
+  ladle.position.set(0, -0.2, 0.03);
+  r.elbR.add(ladle);
+  return r;
+}
+
+/** Stands in the doorway, one hand on her hip, shaking the ladle. */
+export function poseDadi(r: Rig, t: number, dt: number): void {
+  const p = r.clear();
+  p.aLx = -0.25;
+  p.aLz = 0.8;
+  p.eL = 1.5;
+  p.aRx = 2.25 + Math.sin(t * 9) * 0.25;
+  p.aRz = 0.35;
+  p.eR = 0.55 + Math.sin(t * 9 + 1) * 0.3;
+  p.spZ = Math.sin(t * 4.5) * 0.04;
+  p.y = Math.abs(Math.sin(t * 4.5)) * 0.02;
+  r.face("dadi", kidFace("run", FACE.lashes));
+  r.apply(dt, 14);
+}
+
 export function buildSandal(): THREE.Mesh {
   return made([P(box(0.12, 0.03, 0.27, {}, 0.012), "#3a2a20"), P(box(0.13, 0.03, 0.04, { p: [0, 0.025, 0.05] }, 0.01), "#7a4a2a")]);
 }

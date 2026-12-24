@@ -44,7 +44,7 @@ function render(): void {
     ${SPOKEN.map((g) => {
       const mineHere = custom[g.key] ?? [];
       return `<div class="card" data-key="${g.key}">
-        <h2>${g.who === "dadu" ? "👴" : "🧒"} ${L(g.when[0], g.when[1])} <small>${g.who === "dadu" ? L("দাদু কয়", "dadu says") : L("পোলাপান কয়", "kids say")}</small></h2>
+        <h2>${{ dadu: "👴", kid: "🧒", dadi: "👵", hawker: "🧺" }[g.who]} ${L(g.when[0], g.when[1])} <small>${{ dadu: L("দাদু কয়", "dadu says"), kid: L("পোলাপান কয়", "kids say"), dadi: L("দাদি কয়", "dadi says"), hawker: L("ফেরিওয়ালা কয়", "the hawker says") }[g.who]}</small></h2>
         ${linesOf(g.key).map((text) => {
           const id = voiceId(text);
           const has = own.has(id) ? "me" : shipped[id] ? shipped[id].by : "no";

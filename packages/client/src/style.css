@@ -51,6 +51,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .anger.l3 { background: #ff5a36; color: #fff; animation: pulse 0.5s infinite; }
 .right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .map { width: 104px; height: 104px; border-radius: 50%; border: 3px solid #2b1a0c; box-shadow: 0 3px 0 #2b1a0c; background: #6fa844; }
+.events { display: flex; flex-direction: column; align-items: center; gap: 3px; margin-top: 4px; }
+.events span { padding: 0 9px; font-size: 0.78rem; font-weight: 700; line-height: 1.6; white-space: nowrap; color: #fff; background: #2b1a0c; border-radius: 10px; animation: popin 0.25s ease-out; }
+.streak { margin-top: 3px; font-size: 0.78rem; font-weight: 700; color: #c2410c; text-align: center; }
+.buy.sale { background: #b9f2d3; animation: pulse 0.7s infinite; }
 .board { display: flex; align-items: center; gap: 5px; padding: 1px 8px; font-size: 0.8rem; font-weight: 600; line-height: 1.6; }
 .board .pl { font-size: 1.05rem; padding-right: 6px; margin-right: 2px; border-right: 2px solid rgba(43, 26, 12, 0.3); }
 .board .pl small { font-size: 0.7rem; opacity: 0.6; }
@@ -111,6 +115,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #labels > div { position: absolute; left: 0; top: 0; will-change: transform; }
 .reticle > *, .mark > * { position: absolute; }
 .tag { translate: -50% -100%; white-space: nowrap; padding: 0 7px; font-size: 0.72rem; font-weight: 700; line-height: 1.5; color: #fff; background: var(--c); border: 2px solid #2b1a0c; border-radius: 9px; }
+.tag.ripe { font-size: 0.82rem; color: #2b1a0c; background: #ffc21e; box-shadow: 0 2px 0 #2b1a0c; }
+/* the storm: a dark sheet over the picture (its opacity is set from the game), rain sliding down it, and a flash for lightning */
+.storm, .bolt { position: absolute; inset: 0; pointer-events: none; }
+.storm { opacity: 0; background-color: rgba(16, 26, 58, 0.4); background-size: 0 0; background-repeat: repeat; }
+.storm.rain { background-size: 128px 128px; animation: rain 0.32s linear infinite; }
+.bolt { background: #fff; opacity: 0; }
+.bolt.go { animation: bolt 0.6s ease-out; }
+@keyframes rain { to { background-position: -64px 128px; } }
+@keyframes bolt { 0% { opacity: 0.5; } 12% { opacity: 0.08; } 22% { opacity: 0.38; } 100% { opacity: 0; } }
 .tag.purse { font-size: 0.78rem; color: #2b1a0c; background: #fff8e6; border-color: var(--c); border-width: 3px; box-shadow: 0 2px 0 #2b1a0c; }
 .bubble { margin: 0; padding: 3px 10px 4px; background: #fff; border: 3px solid #2b1a0c; border-radius: 14px; font-weight: 700; font-size: 0.92rem; box-shadow: 0 3px 0 #2b1a0c; translate: -50% -115%; max-width: 70vw; white-space: normal; text-align: center; width: max-content; animation: bub 0.18s ease-out; }
 .bubble.shout { background: #ffec7a; font-size: 1.08rem; }
@@ -132,6 +145,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mark.dadu b { background-color: #ffd9d2; }
 .mark.dadu b::after { content: "👴"; }
 .mark.dadu.hot b { background-color: #ff5a36; animation: pulse 0.4s infinite; }
+.mark.ripe b { background-color: #ffb400; animation: pulse 0.8s infinite; }
+.mark.ripe b::after { content: "×2"; font-size: 0.9rem; font-weight: 700; }
+.mark.hawker b { background-color: #b9f2d3; }
+.mark.hawker b::after { content: "🧺"; }
 .mark.gold b { background-color: #ffe98a; }
 .mark.gold b::after { content: "⭐"; }
 #vignette { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s; background: radial-gradient(ellipse at center, transparent 52%, rgba(226, 38, 28, 0.55) 100%); }
@@ -212,6 +229,6 @@ h2 { font-size: 2rem; margin: 2px 0 10px; line-height: 1.2; color: #e2452c; text
   .row { margin-top: 6px; }
 }
 @media (max-width: 420px) { .board { font-size: 0.74rem; padding: 1px 6px; } .me { min-width: 96px; } .anger { min-width: 112px; } .map { width: 88px; height: 88px; } }
-@media (max-height: 520px) { .ups { flex-direction: row; gap: 26px; margin-top: 7px; } .map { width: 92px; height: 92px; } .tip { top: 64%; } .items { flex-direction: row-reverse; align-items: flex-end; right: max(18px, env(safe-area-inset-right)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 126px)); } .tray { right: 0; bottom: 62px; } .card { max-height: 96vh; overflow-y: auto; } }
+@media (max-height: 520px) { .popup { top: 37%; font-size: clamp(1.4rem, 5vw, 2.3rem); -webkit-text-stroke-width: 6px; } .events { flex-direction: row; gap: 5px; } .ups { flex-direction: row; gap: 26px; margin-top: 7px; } .map { width: 92px; height: 92px; } .tip { top: 64%; } .items { flex-direction: row-reverse; align-items: flex-end; right: max(18px, env(safe-area-inset-right)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 126px)); } .tray { right: 0; bottom: 62px; } .card { max-height: 96vh; overflow-y: auto; } }
 @media (hover: hover) and (pointer: fine) { .act { width: 88px; height: 88px; font-size: 1.1rem; } .sprint { width: 62px; height: 62px; right: 118px; font-size: 0.85rem; } .items { bottom: 132px; } .item u, .up u { display: block; } }
-@media (prefers-reduced-motion: reduce) { .popup.show { animation-duration: 1.5s; animation-timing-function: step-end; } .timer.low, .anger.l3, .bundle.full i, .reticle i, .act.shake, .item.on, .up.can { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .popup.show { animation-duration: 1.5s; animation-timing-function: step-end; } .timer.low, .anger.l3, .bundle.full i, .reticle i, .act.shake, .item.on, .up.can, .bolt.go, .storm.rain { animation: none; } }

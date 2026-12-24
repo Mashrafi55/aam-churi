@@ -1,8 +1,8 @@
-import { DADU, LAYOUT, MANGO_TYPES, SHAKE, stashValue, type ItemKey, type Kid, type Simulation } from "@aam/game";
-import { lang, num, t, type TKey } from "./lines.bn";
+import { DADU, EVENTS, LAYOUT, MANGO_TYPES, SHAKE, TICKS, stashValue, type ItemKey, type Kid, type Simulation } from "@aam/game";
+import { lang, num, pick, t, type TKey } from "./lines.bn";
 import { MANGO_LOOK } from "./mango";
 import type { Outfit } from "./models";
-import { OUTFITS, POWERUPS, UPGRADES, price, type Save, type UpKey } from "./save";
+import { OUTFITS, POWERUPS, UPGRADES, itemCost, price, type Save, type UpKey } from "./save";
 import { KID_COLORS } from "./view";
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -27,6 +27,7 @@ export class Hud {
   private upEls = new Map<UpKey, HTMLElement>();
   private offered = new Set<UpKey>();
   private trayT = 0;
+  private sale = false; // standing next to the hawker
   private tab: ShopTab = "ups";
 
   /**
@@ -48,7 +49,7 @@ export class Hud {
     $("items").innerHTML =
       `<button class="item bag" id="bag"><span class="ic">🎒</span><b>+</b></button>` +
       POWERUPS.map((p, i) => `<button class="item" data-item="${p.key}"><span class="ic">${ITEM_ICON[p.key]}</span><b></b><u>${i + 1}</u></button>`).join("") +
-      `<div class="tray" id="tray">${POWERUPS.map((p) => `<button class="buy" data-buy="${p.key}"><span class="ic">${ITEM_ICON[p.key]}</span><b>${num(p.cost)}৳</b></button>`).join("")}</div>`;
+      `<div class="tray" id="tray">${POWERUPS.map((p) => `<button class="buy" data-buy="${p.key}"><span class="ic">${ITEM_ICON[p.key]}</span><b></b></button>`).join("")}</div>`;
     $("items").querySelectorAll<HTMLElement>(".item[data-item]").forEach((el) => {
       const key = el.dataset.item as ItemKey;
       this.itemEls.set(key, el);
@@ -184,18 +185,41 @@ export class Hud {
       el.style.strokeDashoffset = String(113.1 * (1 - me.stamina));
       el.closest("button")!.classList.toggle("winded", me.winded);
     });
+    // what is going on right now, with the seconds left
+    const evs: string[] = [];
+    if (sim.storm.warn > 0) evs.push(`⛈️ ${t("evStormWarn")}`);
+    if (sim.storm.left > 0) evs.push(`⛈️ ${t("evStorm")} ${num(Math.ceil(sim.storm.left / TICKS))}`);
+    if (sim.hawker.state !== "away") evs.push(`🧺 ${t("evHawker")}`);
+    if (sim.dadu.state === "lunch") evs.push(`🍚 ${t("evLunch")}`);
+    this.set("events", evs.join("|"), (el, v) => (el.innerHTML = v ? v.split("|").map((x) => `<span>${x}</span>`).join("") : ""));
+    this.set("streak", String(me.streak), (el, v) => {
+      el.classList.toggle("hidden", v === "0");
+      el.textContent = `🔥 +${num(Math.round(+v * EVENTS.streakStep * 100))}%`;
+    });
+    // next to the hawker everything in the bag is half price, and the bag opens by itself
+    const sale = sim.hawkerNear(me);
+    if (sale !== this.sale) {
+      this.sale = sale;
+      this.tray(sale);
+      if (sale) this.popup(pick("pHawkerNear"), "good");
+    }
+    if (sale) this.trayT = performance.now() + 1200;
     // power-ups: how many you have, or what one costs
     for (const p of POWERUPS) {
       const n = me.items[p.key];
       const on = p.key === "dab" && me.boostT > 0;
-      const state = `${n}:${n === 0 && coins < p.cost}:${on}`;
+      const cost = itemCost(p, sale);
+      const state = `${n}:${coins < cost}:${on}:${sale}`;
       const el = this.itemEls.get(p.key)!;
       if (this.last.get(`item.${p.key}`) === state) continue;
       this.last.set(`item.${p.key}`, state);
       el.classList.toggle("own", n > 0 || on);
       el.classList.toggle("on", on);
       el.querySelector("b")!.textContent = num(n);
-      this.buyEls.get(p.key)!.classList.toggle("poor", coins < p.cost);
+      const buy = this.buyEls.get(p.key)!;
+      buy.classList.toggle("poor", coins < cost);
+      buy.classList.toggle("sale", sale);
+      buy.querySelector("b")!.textContent = `${num(cost)}৳`;
     }
     if (this.trayT && performance.now() > this.trayT) this.tray(false);
     // upgrades: the level you have, and what the next one costs (lit up when you can pay)

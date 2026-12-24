@@ -56,6 +56,7 @@ export class RivalBot {
       if (t.fruit <= 0 && !t.golden) return;
       const dist = Math.hypot(t.x - me.x, t.y - me.y);
       let s = ((MANGO_TYPES[t.type].value + 1) * Math.min(t.fruit, this.want) + (t.golden ? 30 : 0)) / (dist + 500);
+      if (i === sim.ripe) s *= 1.8; // the ripe tree pays double
       // an angry dadu makes the orchard a bad idea; the free trees outside look better then
       if (sim.daduAwake && !t.outside) s *= (Math.hypot(t.x - d.x, t.y - d.y) < 420 ? 0.1 : 0.45) / Math.max(1, sim.level) ** 2;
       s *= 0.6 + r() * 0.8;
@@ -89,7 +90,7 @@ export class RivalBot {
     const dadu = sim.dadu;
     const daduNear = Math.hypot(dadu.x - me.x, dadu.y - me.y);
     const hunted = (dadu.state === "chase" && (dadu.target === me.id || daduNear < 220)) || (sim.dog.state === "chase" && sim.dog.target === me.id);
-    const spooked = sim.daduAwake && dadu.state !== "pant" && dadu.state !== "scold" && dadu.state !== "slip" && daduNear < 250 && !me.hidden;
+    const spooked = sim.daduAwake && dadu.state !== "pant" && dadu.state !== "scold" && dadu.state !== "slip" && dadu.state !== "lunch" && daduNear < 250 && !me.hidden;
     if ((hunted || spooked) && this.plan !== "home" && (me.carry.length > 0 || hunted)) this.plan = "home";
 
     // somebody loaded with mangoes right here (or raiding my basket): give them a shove now and then
@@ -105,7 +106,9 @@ export class RivalBot {
         break;
       case "tree": {
         const t = sim.trees[this.tree];
-        if ((t.fruit <= 0 && !t.golden) || this.planT > 22 * 60) {
+        // in the storm mangoes are raining down: no need to shake, just grab
+        const raining = sim.storm.left > 0 && sim.mangoes.some((m) => Math.hypot(m.x - me.x, m.y - me.y) < 260);
+        if ((t.fruit <= 0 && !t.golden) || this.planT > 22 * 60 || raining) {
           this.plan = "gather"; // pick up whatever fell, then decide
           this.planT = 0;
           break;
