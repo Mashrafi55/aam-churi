@@ -1,0 +1,55 @@
+import { BASE_STATS, NO_ITEMS, N_TYPES, type ItemKey, type Items, type Stats } from "@aam/game";
+
+/** What the browser remembers between runs: money, upgrades, power-ups in the pocket, best score, the mango book. */
+export type UpKey = "shake" | "gamcha" | "legs" | "dom" | "goose";
+export interface Save {
+  coins: number;
+  best: number;
+  runs: number;
+  book: number[];
+  up: Record<UpKey, number>;
+  items: Items;
+  bought: number; // how many times something was bought (for the first-time hints)
+}
+/** Upgrades stay for ever. */
+export const UPGRADES: { key: UpKey; max: number; base: number; icon: string }[] = [
+  { key: "shake", max: 8, base: 10, icon: "💪" },
+  { key: "gamcha", max: 8, base: 12, icon: "🧺" },
+  { key: "legs", max: 8, base: 15, icon: "👟" },
+  { key: "dom", max: 5, base: 12, icon: "💨" },
+  { key: "goose", max: 1, base: 60, icon: "🦢" },
+];
+/** Each level costs a bit under one and a half times the one before. */
+export const price = (u: (typeof UPGRADES)[number], level: number): number => Math.round((u.base * Math.pow(1.45, level)) / 5) * 5;
+
+/** Power-ups get used up. `pack` = how many you get for the price. */
+export const POWERUPS: { key: ItemKey; cost: number; pack: number }[] = [
+  { key: "stones", cost: 6, pack: 5 },
+  { key: "dab", cost: 5, pack: 1 },
+  { key: "potka", cost: 8, pack: 1 },
+  { key: "peel", cost: 4, pack: 1 },
+];
+
+export function loadSave(): Save {
+  const fresh: Save = { coins: 0, best: 0, runs: 0, book: new Array(N_TYPES).fill(0), up: { shake: 0, gamcha: 0, legs: 0, dom: 0, goose: 0 }, items: { ...NO_ITEMS }, bought: 0 };
+  try {
+    const v = JSON.parse(localStorage.getItem("aam.save") ?? "null");
+    if (v && typeof v === "object") {
+      const book = Array.isArray(v.book) && v.book.length === N_TYPES ? v.book : fresh.book;
+      const up = { ...fresh.up, ...(v.up ?? {}) };
+      if (v.up?.gulti) up.shake = Math.max(up.shake, v.up.gulti); // the old "better gulti" upgrade became strong hands
+      delete (up as Record<string, number>).gulti;
+      return { ...fresh, ...v, book, up, items: { ...fresh.items, ...(v.items ?? {}) } };
+    }
+    // first run after the old top-down version: keep its best score and book
+    fresh.best = +(localStorage.getItem("aam.best") ?? 0) || 0;
+    const b = JSON.parse(localStorage.getItem("aam.book") ?? "null");
+    if (Array.isArray(b) && b.length === N_TYPES) fresh.book = b;
+  } catch {
+    /* a broken save just starts fresh */
+  }
+  return fresh;
+}
+export const storeSave = (s: Save): void => localStorage.setItem("aam.save", JSON.stringify(s));
+
+export const statsFor = (s: Save): Stats => ({ speed: 1 + 0.04 * s.up.legs, cap: BASE_STATS.cap + s.up.gamcha, stamina: 1 + 0.3 * s.up.dom, shake: 1 + 0.2 * s.up.shake, goose: s.up.goose > 0 });

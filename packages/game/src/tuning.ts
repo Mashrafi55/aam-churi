@@ -1,0 +1,99 @@
+/**
+ * Every number you might want to tweak while play-testing, in one place.
+ * Distances are in game px (100 px is about 1.6 m in the 3D world), times in seconds unless the name says ticks.
+ */
+export const TICKS = 60; // simulation steps per second
+export const DT = 1 / TICKS;
+export const RUN_SECONDS = 180;
+
+export const KID = {
+  radius: 14,
+  speed: 235,
+  sprint: 1.4, // speed multiplier while sprinting
+  sprintSeconds: 3.5, // how long a full stamina bar lasts
+  restSeconds: 5, // how long it takes to refill
+  slowPerMango: 0.025, // each carried mango slows you by this fraction
+  baseCap: 6, // mangoes you can carry before upgrades
+  homeRadius: 88,
+  stealTicks: 15, // ticks to lift one mango from a rival basket
+  pickRadius: 30, // mangoes this close hop into your bundle
+  magnetRadius: 100, // ...and mangoes this close slide over to you
+  magnetSpeed: 6, // px per tick
+  dropTicks: 20, // a falling mango can be picked up after this
+};
+
+/** Shaking a tree. Holding the button shakes slowly; every fresh tap is one hard shove, so fast thumbs win. */
+export const SHAKE = {
+  range: 74, // how close to the trunk you must stand
+  effort: 26, // effort needed to shake one mango loose
+  hold: 0.8, // effort per tick while the button is down (a mango every half second)
+  tap: 10, // extra effort for each fresh tap: a mango every 2 or 3 taps
+  regrowSeconds: 6, // a picked mango grows back after this long...
+  regrowPerKind: 2.5, // ...plus this much for each step of rarity
+  dropArc: 1.9, // mangoes land within this angle (radians) either side of "towards the camera"
+  gripTicks: 16, // hands stay on the trunk this long between taps
+};
+
+export const PUSH = {
+  range: 46,
+  stunTicks: 48,
+  spill: 3, // mangoes the shoved kid drops
+  cooldownTicks: 100,
+};
+
+/** Power-ups. */
+export const ITEMS = {
+  dabSeconds: 10, // coconut water: fast legs, no tiring
+  dabSpeed: 1.45,
+  slipSeconds: 2.6, // how long dadu stays down after a banana peel
+  peelRadius: 24,
+};
+export const GULTI = {
+  range: 620, // how far a stone flies
+  cooldownTicks: 24,
+  stoneSpeed: 14, // px per tick
+};
+
+/** Dadu's temper ("heat") goes 0..3. Below 1 he sleeps; each whole number is a level. */
+export const HEAT = {
+  perMango: 0.13, // an orchard mango shaken or shot down
+  perRareStep: 0.02, // extra per rarity step of that mango
+  botShare: 0.3, // rival kids anger him less than you do
+  roofAsleep: 0.4, // a stone on the tin roof while he sleeps
+  roofAgain: 0.3, // hitting the roof again too soon
+  potkaAsleep: 0.6, // a firecracker while he sleeps: bad idea
+  hitDadu: 0.7,
+  hitDog: 0.25,
+  slip: 0.25, // he is not happy about the banana peel
+  seen: 0.08, // each time he spots somebody
+  max: 3.2,
+  calmSeconds: 2, // quiet time before he starts to cool down
+  coolPerSecond: 0.05,
+  sleepBelow: 0.5, // patrolling dadu goes back to bed under this
+};
+
+/** Index = heat level (0 unused: he is asleep). */
+export const DADU = {
+  patrolSpeed: [0, 125, 155, 180],
+  chaseSpeed: [0, 205, 220, 236],
+  sightRange: [0, 330, 400, 470],
+  sightHalfAngle: [0, 0.66, 0.8, 0.96], // radians each side of where he looks
+  touchRange: 60, // he notices you this close even behind him
+  catchRange: 30,
+  caughtTicks: 110,
+  chaseSeconds: 14, // then he is out of breath
+  lostSeconds: 2.5,
+  roofCooldownSeconds: 12,
+  sandalEverySeconds: 3.5, // level 3 only
+  sandalSpeed: 10.5, // px per tick
+  sandalRadius: 32,
+};
+
+export const DOG = {
+  speed: 280,
+  wakeRange: 105,
+  wakeRangeSprint: 170,
+  huntRange: 500, // from level 2 it goes looking for kids
+  leash: 600,
+  biteRange: 24,
+};

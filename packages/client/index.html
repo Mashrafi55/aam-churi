@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#3f7d2c" />
+    <meta name="description" content="আম চুরি — দাদুর বাগানে গাছ ঝাঁকায়া আম পাড়ার খেলা। Shake mangoes out of dadu's orchard, and don't get caught." />
+    <title>আম চুরি · Aam Churi</title>
+    <link rel="icon" href="/art/mango4.webp" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="labels"></div>
+    <div id="vignette"></div>
+
+    <div id="hud" class="hidden">
+      <div class="top">
+        <div class="left">
+          <div class="me panel">
+            <div class="score"><img class="ico" data-mango="3" alt="" /><b id="myScore">0</b></div>
+            <div id="bundle" class="bundle"></div>
+          </div>
+          <button id="wallet" class="wallet"><b class="coins"></b><span data-t="shop"></span></button>
+          <div id="ups" class="ups"></div>
+        </div>
+        <div class="mid">
+          <div id="timer" class="timer panel">3:00</div>
+          <div id="anger" class="anger panel"><span id="angerLabel"></span><div class="bar"><i id="heat"></i><u></u><u></u></div></div>
+        </div>
+        <div class="right">
+          <div id="board" class="board panel"></div>
+          <canvas id="map" class="map" width="220" height="220"></canvas>
+        </div>
+      </div>
+      <div id="popup" class="popup"></div>
+      <div id="tip" class="tip hidden"></div>
+      <div id="items" class="items"></div>
+      <div id="stick" class="stick"><i></i></div>
+      <button id="btnSprint" class="btn sprint"><span data-t="sprint"></span><svg viewBox="0 0 40 40"><circle id="stam" cx="20" cy="20" r="18" /></svg></button>
+      <button id="btnAct" class="btn act"><span id="actLabel"></span><svg viewBox="0 0 40 40"><circle id="effort" cx="20" cy="20" r="18" /></svg></button>
+      <button id="btnPause" class="pause" aria-label="pause">II</button>
+    </div>
+
+    <div id="menu" class="screen">
+      <div class="card">
+        <h1><img class="ico big" data-mango="4" alt="" />আম চুরি</h1>
+        <p class="sub" data-t="tagline"></p>
+        <button id="play" class="go" data-t="play"></button>
+        <button id="openShop" class="go alt"><span data-t="shop"></span> · <b class="coins"></b></button>
+        <ul class="how">
+          <li><img class="ico" data-mango="1" alt="" /><span data-t="how1"></span></li>
+          <li><img class="ico" data-mango="3" alt="" /><span data-t="how2"></span></li>
+          <li><img class="ico" data-mango="6" alt="" /><span data-t="how3"></span></li>
+        </ul>
+        <div id="book" class="book"></div>
+        <div class="row">
+          <button id="optSpicy" class="opt"></button>
+          <button id="optSound" class="opt"></button>
+          <button id="optLang" class="opt"></button>
+        </div>
+        <p class="best" id="best"></p>
+        <p class="keys" data-t="keys"></p>
+      </div>
+    </div>
+
+    <div id="shop" class="screen hidden">
+      <div class="card">
+        <h2 data-t="shop"></h2>
+        <p class="sub"><span data-t="youHave"></span> <b class="coins"></b></p>
+        <div id="shopList" class="shoplist"></div>
+        <button id="closeShop" class="go" data-t="back"></button>
+      </div>
+    </div>
+
+    <div id="pauseScreen" class="screen hidden">
+      <div class="card small">
+        <h2 data-t="paused"></h2>
+        <button id="resume" class="go" data-t="resume"></button>
+        <button id="quit" class="opt" data-t="quit"></button>
+      </div>
+    </div>
+
+    <div id="end" class="screen hidden">
+      <div class="card">
+        <p class="sub" data-t="over"></p>
+        <h2 id="rankTitle"></h2>
+        <div id="endBoard" class="endboard"></div>
+        <div id="haul" class="book"></div>
+        <p id="earned" class="earned"></p>
+        <p id="endStats" class="best"></p>
+        <div class="row">
+          <button id="again" class="go" data-t="again"></button>
+          <button id="endShop" class="go alt" data-t="shop"></button>
+        </div>
+        <div class="row">
+          <button id="share" class="opt" data-t="share"></button>
+          <button id="toMenu" class="opt" data-t="menu"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="loading" class="screen"><div class="card small"><h2>আম পাকতেছে…</h2></div></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
